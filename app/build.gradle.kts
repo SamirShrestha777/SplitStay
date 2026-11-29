@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.ktor.client.android)
     implementation("io.github.jan-tennert.supabase:postgrest-kt")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

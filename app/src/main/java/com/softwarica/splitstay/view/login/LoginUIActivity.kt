@@ -62,16 +62,30 @@ import com.softwarica.splitstay.viewmodel.login.LoginViewModel
 import kotlinx.coroutines.launch
 
 class LoginUIActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         enableEdgeToEdge()
+
         setContent {
             SplitStayTheme {
                 LoginScreen(
-                    onBackClick = { AppNavigator.back(this) },
-                    onCreateAccountClick = { AppNavigator.toRegister(this, finishCurrent = true) },
-                    onForgotPasswordClick = { AppNavigator.toForgotPassword(this) },
-                    onLoginSuccess = { AppNavigator.toHome(this) }
+                    onBackClick = {
+                        AppNavigator.back(this)
+                    },
+                    onCreateAccountClick = {
+                        AppNavigator.toRegister(
+                            this,
+                            finishCurrent = true
+                        )
+                    },
+                    onForgotPasswordClick = {
+                        AppNavigator.toForgotPassword(this)
+                    },
+                    onLoginSuccess = {
+                        AppNavigator.toCreateHousehold(this)
+                    }
                 )
             }
         }
@@ -117,7 +131,9 @@ fun LoginScreen(
             passwordError = null
             authError = null
         },
-        onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
+        onTogglePasswordVisibility = {
+            passwordVisible = !passwordVisible
+        },
         onSignInClick = {
             if (!loading) {
                 val trimmedEmail = email.trim()
@@ -128,10 +144,17 @@ fun LoginScreen(
 
                 if (emailError == null && passwordError == null) {
                     loading = true
+
                     loginViewModel.signIn(trimmedEmail, password) { success, message ->
                         loading = false
+
                         if (success) {
-                            Toast.makeText(context, "Login successful", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                "Login successful",
+                                Toast.LENGTH_SHORT
+                            ).show()
+
                             onLoginSuccess()
                         } else {
                             authError = friendlyMessage(message)
@@ -143,14 +166,19 @@ fun LoginScreen(
         onGoogleClick = {
             if (!loading) {
                 authError = null
+
                 scope.launch {
-                    startGoogleSignIn(GoogleOrigin.LOGIN).onFailure {
-                        authError = "Google sign-in failed. Check your connection and try again."
-                    }
+                    startGoogleSignIn(GoogleOrigin.LOGIN)
+                        .onFailure {
+                            authError =
+                                "Google sign-in failed. Check your connection and try again."
+                        }
                 }
             }
         },
-        onForgotPasswordClick = { if (!loading) onForgotPasswordClick() },
+        onForgotPasswordClick = {
+            if (!loading) onForgotPasswordClick()
+        },
         onBackClick = onBackClick,
         onCreateAccountClick = onCreateAccountClick
     )
@@ -158,7 +186,8 @@ fun LoginScreen(
 
 private fun validateEmail(email: String): String? = when {
     email.isEmpty() -> "Email is required."
-    !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Enter a valid email address."
+    !Patterns.EMAIL_ADDRESS.matcher(email).matches() ->
+        "Enter a valid email address."
     else -> null
 }
 
@@ -170,13 +199,20 @@ private fun validatePassword(password: String): String? = when {
 
 private fun friendlyMessage(message: String): String {
     val msg = message.lowercase()
+
     return when {
-        "unable to resolve host" in msg || "timeout" in msg ||
-                "failed to connect" in msg || "network" in msg ||
-                "unknownhost" in msg || "unresolvedaddress" in msg ->
+        "unable to resolve host" in msg ||
+                "timeout" in msg ||
+                "failed to connect" in msg ||
+                "network" in msg ||
+                "unknownhost" in msg ||
+                "unresolvedaddress" in msg ->
             "Can't reach the server. Check your internet connection."
-        "email not confirmed" in msg || "email_not_confirmed" in msg ->
+
+        "email not confirmed" in msg ||
+                "email_not_confirmed" in msg ->
             "Please confirm your email first."
+
         else -> "Incorrect email or password."
     }
 }
@@ -234,6 +270,7 @@ fun LoginBody(
                     .size(18.dp)
                     .clickable { onBackClick() }
             )
+
             AppLogo(size = 40.dp)
         }
 
@@ -246,6 +283,7 @@ fun LoginBody(
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp
         )
+
         Text(
             text = "Sign in to SplitStay",
             fontSize = 22.sp,
@@ -253,6 +291,7 @@ fun LoginBody(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 8.dp)
         )
+
         Text(
             text = "Your household is waiting for you.",
             fontSize = 13.sp,
@@ -262,11 +301,22 @@ fun LoginBody(
 
         Spacer(modifier = Modifier.height(25.dp))
 
-        Text(text = "Email address", fontSize = 12.sp, color = Color.DarkGray)
+        Text(
+            text = "Email address",
+            fontSize = 12.sp,
+            color = Color.DarkGray
+        )
+
         OutlinedTextField(
             value = state.email,
             onValueChange = onEmailChange,
-            placeholder = { Text("you@example.com", fontSize = 12.sp, color = Color.Gray) },
+            placeholder = {
+                Text(
+                    "you@example.com",
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+            },
             textStyle = TextStyle(fontSize = 14.sp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -276,7 +326,11 @@ fun LoginBody(
             isError = state.isEmailError,
             supportingText = {
                 state.emailError?.let {
-                    Text(text = it, fontSize = 12.sp, color = errorColor)
+                    Text(
+                        text = it,
+                        fontSize = 12.sp,
+                        color = errorColor
+                    )
                 }
             },
             colors = fieldColors
@@ -284,11 +338,22 @@ fun LoginBody(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Text(text = "Password", fontSize = 12.sp, color = Color.DarkGray)
+        Text(
+            text = "Password",
+            fontSize = 12.sp,
+            color = Color.DarkGray
+        )
+
         OutlinedTextField(
             value = state.password,
             onValueChange = onPasswordChange,
-            placeholder = { Text("At least 6 characters", fontSize = 12.sp, color = Color.Gray) },
+            placeholder = {
+                Text(
+                    "At least 6 characters",
+                    fontSize = 12.sp,
+                    color = Color.Gray
+                )
+            },
             textStyle = TextStyle(fontSize = 14.sp),
             visualTransformation = if (state.passwordVisible) {
                 VisualTransformation.None
@@ -303,16 +368,30 @@ fun LoginBody(
             isError = state.isPasswordError,
             supportingText = {
                 (state.passwordError ?: state.authError)?.let {
-                    Text(text = it, fontSize = 12.sp, color = errorColor)
+                    Text(
+                        text = it,
+                        fontSize = 12.sp,
+                        color = errorColor
+                    )
                 }
             },
             trailingIcon = {
-                IconButton(onClick = onTogglePasswordVisibility) {
+                IconButton(
+                    onClick = onTogglePasswordVisibility
+                ) {
                     Image(
                         painter = painterResource(
-                            id = if (state.passwordVisible) R.drawable.pwvisible else R.drawable.pwhide
+                            id = if (state.passwordVisible) {
+                                R.drawable.pwvisible
+                            } else {
+                                R.drawable.pwhide
+                            }
                         ),
-                        contentDescription = if (state.passwordVisible) "Hide password" else "Show password",
+                        contentDescription = if (state.passwordVisible) {
+                            "Hide password"
+                        } else {
+                            "Show password"
+                        },
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -365,12 +444,14 @@ fun LoginBody(
                     .height(1.dp)
                     .background(Color(0xFFDADADA))
             )
+
             Text(
                 text = "or",
                 fontSize = 11.sp,
                 color = Color.Gray,
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -386,7 +467,9 @@ fun LoginBody(
                 .height(48.dp)
                 .padding(top = 12.dp),
             shape = RoundedCornerShape(9.dp),
-            colors = CardDefaults.cardColors(containerColor = backgroundColor),
+            colors = CardDefaults.cardColors(
+                containerColor = backgroundColor
+            ),
             border = BorderStroke(1.dp, primaryColor)
         ) {
             Row(
@@ -399,6 +482,7 @@ fun LoginBody(
                     contentDescription = "Google",
                     modifier = Modifier.size(18.dp)
                 )
+
                 Text(
                     text = "Continue with Google",
                     fontSize = 13.sp,
@@ -415,13 +499,20 @@ fun LoginBody(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "New to SplitStay? ", fontSize = 11.sp, color = Color.Gray)
+            Text(
+                text = "New to SplitStay? ",
+                fontSize = 11.sp,
+                color = Color.Gray
+            )
+
             Text(
                 text = "Create account",
                 fontSize = 11.sp,
                 color = primaryColor,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { onCreateAccountClick() }
+                modifier = Modifier.clickable {
+                    onCreateAccountClick()
+                }
             )
         }
     }
@@ -430,7 +521,9 @@ fun LoginBody(
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
 fun LoginPreview() {
-    SplitStayTheme { LoginBody(state = LoginModel()) }
+    SplitStayTheme {
+        LoginBody(state = LoginModel())
+    }
 }
 
 @Preview(showBackground = true, showSystemUi = true)

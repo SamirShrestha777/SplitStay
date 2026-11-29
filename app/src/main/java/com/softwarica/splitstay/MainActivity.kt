@@ -1,42 +1,58 @@
 package com.softwarica.splitstay
 
+import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.softwarica.splitstay.view.register.RegisterRoute
-import com.softwarica.splitstay.view.verifyemail.VerifyEmailRoute
+import androidx.lifecycle.lifecycleScope
+import com.softwarica.splitstay.navigation.AppNavigator
+import com.softwarica.splitstay.repository.SupabaseClientProvider
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.handleDeeplinks
+import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            var pendingEmail by remember { mutableStateOf<String?>(null) }
-            val email = pendingEmail
+        handleAuthCallback(intent)
+    }
 
-            if (email == null) {
-                RegisterRoute(
-                    onRegisterSuccess = { _, registeredEmail, _ ->
-                        pendingEmail = registeredEmail
-                    }
-                )
-            } else {
-                VerifyEmailRoute(
-                    email = email,
-                    onBackClick = { pendingEmail = null },
-                    onChangeEmailClick = { pendingEmail = null },
-                    onVerified = {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Email verified!",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                )
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthCallback(intent)
+    }
+
+    private fun handleAuthCallback(intent: Intent?) {
+        lifecycleScope.launch {
+            val client = SupabaseClientProvider.client
+
+            try {
+
+                if (intent?.data != null) {
+                    client.handleDeeplinks(intent)
+                }
+
+
+                client.auth.sessionStatus.first { it !is SessionStatus.Initializing }
+
+                val user = client.auth.currentUserOrNull()
+
+                if (user != null) {
+
+                    AppNavigator.toCreateHousehold(this@MainActivity)
+                } else {
+
+                    AppNavigator.toWelcome(this@MainActivity, finishCurrent = true)
+                    return@launch
+                }
+
+                finish()
+            } catch (e: Exception) {
+                e.printStackTrace()
+                AppNavigator.toWelcome(this@MainActivity, finishCurrent = true)
             }
         }
     }
