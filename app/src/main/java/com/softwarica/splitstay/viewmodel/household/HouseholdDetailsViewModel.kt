@@ -3,6 +3,8 @@ package com.softwarica.splitstay.viewmodel.household
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.softwarica.splitstay.model.HouseholdDetails
+import com.softwarica.splitstay.model.HouseholdMember
 import com.softwarica.splitstay.repository.HouseholdDetailsError
 import com.softwarica.splitstay.repository.HouseholdDetailsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +32,11 @@ class HouseholdDetailsViewModel(
         loadDetails()
     }
 
-    private fun loadDetails() {
+    private fun loadDetails(showLoading: Boolean = true) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            if (showLoading) {
+                _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            }
 
             repository.getHouseholdDetails(householdId).fold(
                 onSuccess = { details ->
@@ -47,11 +51,13 @@ class HouseholdDetailsViewModel(
                     }
                 },
                 onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = friendlyMessage(error)
-                        )
+                    if (showLoading) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = friendlyMessage(error)
+                            )
+                        }
                     }
                 }
             )
@@ -117,6 +123,94 @@ class HouseholdDetailsViewModel(
             is HouseholdDetailsError.NotFound -> "Household not found. It may have been deleted already."
             is HouseholdDetailsError.Network -> "Couldn't delete. Check your connection and try again."
             else -> "Couldn't delete. Check your connection and try again."
+        }
+    }
+
+    // ── Remove member actions ─────────────────────────────────────────────────
+
+    fun onRemoveClick(member: HouseholdMember) {
+        val state = _uiState.value
+        if (state.isRemoving) return
+        if (!state.isAdmin) return
+        if (isAdminMember(member, state.household)) return
+
+        _uiState.update {
+            it.copy(
+                memberToRemove = member,
+                removeError = null,
+                removedMessage = null
+            )
+        }
+    }
+
+    fun onDismissRemoveDialog() {
+        if (_uiState.value.isRemoving) return
+        _uiState.update { it.copy(memberToRemove = null, removeError = null) }
+    }
+
+    fun onConfirmRemove() {
+        val state = _uiState.value
+        // Double-tap protection and guards
+        if (state.isRemoving) return
+        if (!state.isAdmin) return
+        val member = state.memberToRemove ?: return
+        if (isAdminMember(member, state.household)) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRemoving = true, removeError = null) }
+
+            repository.removeMember(householdId, member.userId).fold(
+                onSuccess = {
+                    val memberName = member.name.ifBlank { "Member" }
+                    _uiState.update { current ->
+                        current.copy(
+                            isRemoving = false,
+                            memberToRemove = null,
+                            removeError = null,
+                            removedMessage = "$memberName removed",
+                            household = current.household?.let { h ->
+                                h.copy(members = h.members.filterNot { it.userId == member.userId })
+                            }
+                        )
+                    }
+                    loadDetails(showLoading = false)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isRemoving = false,
+                            removeError = friendlyRemoveMessage(error, member.name)
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun onRemovedMessageShown() {
+        _uiState.update { it.copy(removedMessage = null) }
+    }
+
+    private fun isAdminMember(member: HouseholdMember, household: HouseholdDetails?): Boolean {
+        val currentUserId = repository.currentUserId()
+        return member.role.equals("admin", ignoreCase = true) ||
+            (household != null && member.userId == household.adminId) ||
+            (currentUserId != null && member.userId == currentUserId)
+    }
+
+    private fun friendlyRemoveMessage(error: Throwable, memberName: String): String {
+        val displayName = memberName.ifBlank { "This member" }
+        return when (error) {
+            is HouseholdDetailsError.NotSettled ->
+                "$displayName still has unsettled dues. They must settle up before they can be removed."
+            is HouseholdDetailsError.NotAllowed ->
+                "Only the admin can remove members."
+            is HouseholdDetailsError.NotFound ->
+                "Member not found. They may have already been removed."
+            is HouseholdDetailsError.Network ->
+                "Couldn't remove. Check your connection and try again."
+            else ->
+                "Something went wrong. Try again."
         }
     }
 

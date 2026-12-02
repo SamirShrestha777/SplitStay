@@ -193,3 +193,75 @@ private fun EditValidationErrorPreview() {
         )
     )
 }
+
+// ── Remove Member previews ─────────────────────────────────────────────────────
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun DetailsNonAdminMemberViewPreview() {
+    HouseholdDetailsScreen(
+        uiState = HouseholdDetailsUiState(
+            isLoading = false,
+            isAdmin = false,
+            household = HouseholdDetails(
+                id = "1",
+                name = "Roommates KTM",
+                address = "Dillibazar, Kathmandu",
+                adminId = "user1",
+                members = listOf(
+                    HouseholdMember(id = "m1", userId = "user1", name = "Aayush", role = "admin"),
+                    HouseholdMember(id = "m2", userId = "user2", name = "Bikash", role = "member"),
+                    HouseholdMember(id = "m3", userId = "user3", name = "Chhavi", role = "member")
+                )
+            )
+        )
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RemoveMemberDialogPreview() {
+    RemoveMemberDialog(
+        memberName = "Bikash",
+        isRemoving = false,
+        removeError = null,
+        onConfirmRemove = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RemoveMemberDialogRemovingPreview() {
+    RemoveMemberDialog(
+        memberName = "Bikash",
+        isRemoving = true,
+        removeError = null,
+        onConfirmRemove = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RemoveMemberDialogNotSettledErrorPreview() {
+    RemoveMemberDialog(
+        memberName = "Bikash",
+        isRemoving = false,
+        removeError = "Bikash still has unsettled dues. They must settle up before they can be removed.",
+        onConfirmRemove = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RemoveMemberDialogNetworkErrorPreview() {
+    RemoveMemberDialog(
+        memberName = "Bikash",
+        isRemoving = false,
+        removeError = "Couldn't remove. Check your connection and try again.",
+        onConfirmRemove = {},
+        onDismiss = {}
+    )
+}

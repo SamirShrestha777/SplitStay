@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -18,12 +19,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,7 +105,11 @@ fun HouseholdDetailsRoute(
         onDeleteClick = viewModel::onDeleteClick,
         onConfirmTextChange = viewModel::onConfirmTextChange,
         onConfirmDelete = viewModel::onConfirmDelete,
-        onDismissDeleteDialog = viewModel::onDismissDialog
+        onDismissDeleteDialog = viewModel::onDismissDialog,
+        onRemoveMemberClick = viewModel::onRemoveClick,
+        onConfirmRemoveMember = viewModel::onConfirmRemove,
+        onDismissRemoveDialog = viewModel::onDismissRemoveDialog,
+        onRemovedMessageShown = viewModel::onRemovedMessageShown
     )
 }
 
@@ -114,8 +124,22 @@ fun HouseholdDetailsScreen(
     onDeleteClick: () -> Unit = {},
     onConfirmTextChange: (String) -> Unit = {},
     onConfirmDelete: () -> Unit = {},
-    onDismissDeleteDialog: () -> Unit = {}
+    onDismissDeleteDialog: () -> Unit = {},
+    onRemoveMemberClick: (HouseholdMember) -> Unit = {},
+    onConfirmRemoveMember: () -> Unit = {},
+    onDismissRemoveDialog: () -> Unit = {},
+    onRemovedMessageShown: () -> Unit = {}
 ) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(uiState.removedMessage) {
+        val message = uiState.removedMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            onRemovedMessageShown()
+        }
+    }
+
     // ── Delete confirmation dialog ───────────────────────────────────────────
     if (uiState.showDeleteDialog && uiState.household != null) {
         DeleteHouseholdDialog(
@@ -129,13 +153,26 @@ fun HouseholdDetailsScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBackground)
-            .statusBarsPadding()
-            .imePadding()
-    ) {
+    // ── Remove member confirmation dialog ────────────────────────────────────
+    val memberToRemove = uiState.memberToRemove
+    if (memberToRemove != null) {
+        RemoveMemberDialog(
+            memberName = memberToRemove.name,
+            isRemoving = uiState.isRemoving,
+            removeError = uiState.removeError,
+            onConfirmRemove = onConfirmRemoveMember,
+            onDismiss = onDismissRemoveDialog
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ScreenBackground)
+                .statusBarsPadding()
+                .imePadding()
+        ) {
         // ── Top bar ─────────────────────────────────────────────────────────────
         Row(
             modifier = Modifier
@@ -239,9 +276,26 @@ fun HouseholdDetailsScreen(
                 HouseholdDetailsContent(
                     household = uiState.household,
                     isAdmin = uiState.isAdmin,
-                    onDeleteClick = onDeleteClick
+                    onDeleteClick = onDeleteClick,
+                    onRemoveMemberClick = onRemoveMemberClick
                 )
             }
+        }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = TitleColor,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(12.dp)
+            )
         }
     }
 }
@@ -252,7 +306,8 @@ fun HouseholdDetailsScreen(
 private fun HouseholdDetailsContent(
     household: HouseholdDetails,
     isAdmin: Boolean,
-    onDeleteClick: () -> Unit = {}
+    onDeleteClick: () -> Unit = {},
+    onRemoveMemberClick: (HouseholdMember) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -358,7 +413,13 @@ private fun HouseholdDetailsContent(
         household.members.forEach { member ->
             val isMemberAdmin = member.role.equals("admin", ignoreCase = true) ||
                 member.userId == household.adminId
-            MemberRow(member = member, isAdminMember = isMemberAdmin)
+            val canRemove = isAdmin && !isMemberAdmin
+            MemberRow(
+                member = member,
+                isAdminMember = isMemberAdmin,
+                canRemove = canRemove,
+                onRemoveClick = { onRemoveMemberClick(member) }
+            )
             Spacer(modifier = Modifier.height(8.dp))
         }
 
@@ -409,7 +470,12 @@ private fun HouseholdDetailsContent(
 // ── Member row ─────────────────────────────────────────────────────────────────
 
 @Composable
-private fun MemberRow(member: HouseholdMember, isAdminMember: Boolean) {
+private fun MemberRow(
+    member: HouseholdMember,
+    isAdminMember: Boolean,
+    canRemove: Boolean = false,
+    onRemoveClick: () -> Unit = {}
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -462,6 +528,22 @@ private fun MemberRow(member: HouseholdMember, isAdminMember: Boolean) {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+
+        // Remove action — visible only to admin, never on admin's own row
+        if (canRemove) {
+            Spacer(modifier = Modifier.width(6.dp))
+            IconButton(
+                onClick = onRemoveClick,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PersonRemove,
+                    contentDescription = "Remove ${member.name.ifBlank { "member" }}",
+                    tint = ErrorRed,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

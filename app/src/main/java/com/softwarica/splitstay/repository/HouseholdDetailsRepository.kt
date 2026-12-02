@@ -5,6 +5,7 @@ import com.softwarica.splitstay.model.HouseholdMember
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.ktor.client.plugins.HttpRequestTimeoutException
@@ -13,6 +14,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.IOException
 import java.net.UnknownHostException
 
 /**
@@ -170,6 +174,34 @@ class HouseholdDetailsRepository {
         }
 
     /**
+     * Removes a settled member from a household via the `remove_settled_member` RPC (admin only).
+     * All authorization and settlement checks are enforced on the server.
+     */
+    suspend fun removeMember(
+        householdId: String,
+        memberUserId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+
+            client.postgrest.rpc(
+                function = "remove_settled_member",
+                parameters = buildJsonObject {
+                    put("hid", householdId)
+                    put("uid", memberUserId)
+                }
+            )
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
+
+    /**
      * Minimal row shape used only for existence checks.
      */
     @Serializable
@@ -182,17 +214,38 @@ class HouseholdDetailsRepository {
             e is HttpRequestException ||
             e is HttpRequestTimeoutException ||
             e is UnknownHostException ||
-            e.cause is UnknownHostException -> HouseholdDetailsError.Network
+            e.cause is UnknownHostException ||
+            e is IOException ||
+            e.cause is IOException -> HouseholdDetailsError.Network
 
             e is RestException -> {
-                val msg = e.message.orEmpty().lowercase()
+                val msg = buildString {
+                    append(e.message.orEmpty())
+                    append(' ')
+                    append(e.error)
+                    append(' ')
+                    append(e.description.orEmpty())
+                    if (e is PostgrestRestException) {
+                        append(' ')
+                        append(e.hint.orEmpty())
+                        append(' ')
+                        append(e.details?.toString().orEmpty())
+                    }
+                }.lowercase()
+
                 when {
+                    "member_not_settled" in msg ||
+                    "not_settled" in msg -> HouseholdDetailsError.NotSettled
+
+                    "member_not_found" in msg ||
                     "not found" in msg || "0 rows" in msg ||
                     "pgrst116" in msg -> HouseholdDetailsError.NotFound
 
+                    "not_admin" in msg ||
+                    "cannot_remove_admin" in msg ||
                     "permission" in msg || "policy" in msg ||
                     "denied" in msg || "403" in msg ||
-                    "rls" in msg -> HouseholdDetailsError.NotAllowed
+                    "rls" in msg || e.statusCode == 403 -> HouseholdDetailsError.NotAllowed
 
                     else -> HouseholdDetailsError.Unknown
                 }

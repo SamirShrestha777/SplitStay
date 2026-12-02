@@ -1,6 +1,7 @@
 package com.softwarica.splitstay.viewmodel.household
 
 import com.softwarica.splitstay.model.HouseholdDetails
+import com.softwarica.splitstay.model.HouseholdMember
 
 /**
  * UI state for the Household Details screen.
@@ -16,5 +17,11 @@ data class HouseholdDetailsUiState(
     val confirmText: String = "",
     val isDeleting: Boolean = false,
     val deleteError: String? = null,
-    val isDeleted: Boolean = false
+    val isDeleted: Boolean = false,
+
+    // ── Remove member state ─────────────────────────────────────────────────
+    val memberToRemove: HouseholdMember? = null,
+    val isRemoving: Boolean = false,
+    val removeError: String? = null,
+    val removedMessage: String? = null
 )
