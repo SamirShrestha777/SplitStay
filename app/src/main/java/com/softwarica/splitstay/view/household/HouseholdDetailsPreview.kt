@@ -27,12 +27,12 @@ private fun DetailsDataPreview() {
             household = HouseholdDetails(
                 id = "1",
                 name = "Roommates KTM",
-                address = "Dillibazar, Kathmandu",
-                adminId = "user1",
+                inviteCode = "KTM-7248",
+                createdBy = "user1",
                 members = listOf(
-                    HouseholdMember(id = "m1", userId = "user1", name = "Aayush", role = "admin"),
-                    HouseholdMember(id = "m2", userId = "user2", name = "Bikash", role = "member"),
-                    HouseholdMember(id = "m3", userId = "user3", name = "Chhavi", role = "member")
+                    HouseholdMember(householdId = "1", userId = "user1", name = "Aayush", role = "owner"),
+                    HouseholdMember(householdId = "1", userId = "user2", name = "Bikash", role = "member"),
+                    HouseholdMember(householdId = "1", userId = "user3", name = "Chhavi", role = "member")
                 )
             )
         )
@@ -73,11 +73,11 @@ private fun DetailsDangerZonePreview() {
             household = HouseholdDetails(
                 id = "1",
                 name = "Roommates KTM",
-                address = "Dillibazar, Kathmandu",
-                adminId = "user1",
+                inviteCode = "KTM-7248",
+                createdBy = "user1",
                 members = listOf(
-                    HouseholdMember(id = "m1", userId = "user1", name = "Aayush", role = "admin"),
-                    HouseholdMember(id = "m2", userId = "user2", name = "Bikash", role = "member")
+                    HouseholdMember(householdId = "1", userId = "user1", name = "Aayush", role = "owner"),
+                    HouseholdMember(householdId = "1", userId = "user2", name = "Bikash", role = "member")
                 )
             )
         )
@@ -157,9 +157,7 @@ private fun EditFormPreview() {
         uiState = EditHouseholdUiState(
             isLoading = false,
             name = "Roommates KTM",
-            address = "Dillibazar, Kathmandu",
             originalName = "Roommates KTM",
-            originalAddress = "Dillibazar, Kathmandu",
             isAdmin = true,
             hasChanges = false
         )
@@ -183,13 +181,11 @@ private fun EditValidationErrorPreview() {
     EditHouseholdScreen(
         uiState = EditHouseholdUiState(
             isLoading = false,
-            name = "A",
-            address = "Kathmandu",
+            name = "",
             originalName = "Roommates KTM",
-            originalAddress = "Kathmandu",
             isAdmin = true,
             hasChanges = true,
-            nameError = "Name must be at least 2 characters"
+            nameError = "Name must not be empty"
         )
     )
 }
@@ -206,12 +202,12 @@ private fun DetailsNonAdminMemberViewPreview() {
             household = HouseholdDetails(
                 id = "1",
                 name = "Roommates KTM",
-                address = "Dillibazar, Kathmandu",
-                adminId = "user1",
+                inviteCode = "KTM-7248",
+                createdBy = "user1",
                 members = listOf(
-                    HouseholdMember(id = "m1", userId = "user1", name = "Aayush", role = "admin"),
-                    HouseholdMember(id = "m2", userId = "user2", name = "Bikash", role = "member"),
-                    HouseholdMember(id = "m3", userId = "user3", name = "Chhavi", role = "member")
+                    HouseholdMember(householdId = "1", userId = "user1", name = "Aayush", role = "owner"),
+                    HouseholdMember(householdId = "1", userId = "user2", name = "Bikash", role = "member"),
+                    HouseholdMember(householdId = "1", userId = "user3", name = "Chhavi", role = "member")
                 )
             )
         )

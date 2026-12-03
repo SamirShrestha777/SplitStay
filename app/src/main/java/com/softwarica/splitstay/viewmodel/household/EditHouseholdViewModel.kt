@@ -32,7 +32,7 @@ class EditHouseholdViewModel(
                 name = name,
                 nameError = null,
                 errorMessage = null,
-                hasChanges = name.trim() != it.originalName || it.address.trim() != it.originalAddress,
+                hasChanges = name.trim() != it.originalName,
                 isFormValid = validateName(name) == null
             )
         }
@@ -41,18 +41,6 @@ class EditHouseholdViewModel(
     fun onNameBlur() {
         _uiState.update {
             it.copy(nameError = validateName(it.name))
-        }
-    }
-
-    fun onAddressChange(address: String) {
-        _uiState.update {
-            it.copy(
-                address = address,
-                addressError = null,
-                errorMessage = null,
-                hasChanges = it.name.trim() != it.originalName || address.trim() != it.originalAddress,
-                isFormValid = validateName(it.name) == null
-            )
         }
     }
 
@@ -65,7 +53,6 @@ class EditHouseholdViewModel(
         if (state.isSaving || !state.isAdmin) return
 
         val trimmedName = state.name.trim()
-        val trimmedAddress = state.address.trim()
 
         val nameError = validateName(state.name)
         if (nameError != null) {
@@ -78,8 +65,7 @@ class EditHouseholdViewModel(
 
             repository.updateHouseholdDetails(
                 householdId = householdId,
-                name = trimmedName,
-                address = trimmedAddress
+                name = trimmedName
             ).fold(
                 onSuccess = {
                     _uiState.update { it.copy(isSaving = false, isSaved = true) }
@@ -99,8 +85,7 @@ class EditHouseholdViewModel(
     private fun validateName(name: String): String? {
         val trimmed = name.trim()
         return when {
-            trimmed.isBlank() -> "Name must not be empty"
-            trimmed.length < 2 -> "Name must be at least 2 characters"
+            trimmed.isEmpty() -> "Name must not be empty"
             trimmed.length > 50 -> "Name must be 50 characters or fewer"
             else -> null
         }
@@ -114,15 +99,13 @@ class EditHouseholdViewModel(
 
             repository.getHouseholdDetails(householdId).fold(
                 onSuccess = { details ->
-                    val isAdmin = currentUserId != null && details.adminId == currentUserId
+                    val isAdmin = currentUserId != null && details.createdBy == currentUserId
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             loadFailed = false,
                             name = details.name,
-                            address = details.address,
                             originalName = details.name,
-                            originalAddress = details.address,
                             isAdmin = isAdmin,
                             hasChanges = false,
                             isFormValid = validateName(details.name) == null

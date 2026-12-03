@@ -45,7 +45,7 @@ class HouseholdDetailsViewModel(
                         it.copy(
                             isLoading = false,
                             household = details,
-                            isAdmin = currentUserId != null && details.adminId == currentUserId,
+                            isAdmin = currentUserId != null && details.createdBy == currentUserId,
                             errorMessage = null
                         )
                     }
@@ -193,8 +193,8 @@ class HouseholdDetailsViewModel(
 
     private fun isAdminMember(member: HouseholdMember, household: HouseholdDetails?): Boolean {
         val currentUserId = repository.currentUserId()
-        return member.role.equals("admin", ignoreCase = true) ||
-            (household != null && member.userId == household.adminId) ||
+        return member.role.equals("owner", ignoreCase = true) ||
+            (household != null && member.userId == household.createdBy) ||
             (currentUserId != null && member.userId == currentUserId)
     }
 

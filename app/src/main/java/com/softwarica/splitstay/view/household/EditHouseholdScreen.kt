@@ -35,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -74,7 +73,6 @@ fun EditHouseholdRoute(
         uiState = uiState,
         onNameChange = viewModel::onNameChange,
         onNameBlur = viewModel::onNameBlur,
-        onAddressChange = viewModel::onAddressChange,
         onSaveClick = viewModel::onSaveClick,
         onRetryClick = viewModel::retryLoad,
         onBackClick = onBackClick
@@ -88,7 +86,6 @@ fun EditHouseholdScreen(
     uiState: EditHouseholdUiState,
     onNameChange: (String) -> Unit = {},
     onNameBlur: () -> Unit = {},
-    onAddressChange: (String) -> Unit = {},
     onSaveClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
@@ -252,47 +249,15 @@ fun EditHouseholdScreen(
                             },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(
-                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                        ),
-                        colors = fieldColors
-                    )
-                    if (uiState.nameError != null) {
-                        Text(
-                            text = uiState.nameError,
-                            color = ErrorRed,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // ── Address field ───────────────────────────────────────────
-                    Text(text = "Address", fontSize = 12.sp, color = SubtitleGray)
-                    OutlinedTextField(
-                        value = uiState.address,
-                        onValueChange = onAddressChange,
-                        placeholder = {
-                            Text("e.g. Kathmandu, Nepal", fontSize = 14.sp, color = SubtitleGray)
-                        },
-                        textStyle = TextStyle(fontSize = 14.sp),
-                        isError = uiState.addressError != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
                             onDone = { focusManager.clearFocus() }
                         ),
                         colors = fieldColors
                     )
-                    if (uiState.addressError != null) {
+                    if (uiState.nameError != null) {
                         Text(
-                            text = uiState.addressError,
+                            text = uiState.nameError,
                             color = ErrorRed,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 4.dp)
