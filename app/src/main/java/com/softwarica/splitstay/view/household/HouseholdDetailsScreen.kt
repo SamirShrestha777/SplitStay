@@ -71,8 +71,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun HouseholdDetailsRoute(
     householdId: String,
+    expenseAddedSignal: Int = 0,
     onBackClick: () -> Unit = {},
     onEditClick: (String) -> Unit = {},
+    onAddExpenseClick: (String) -> Unit = {},
     onHouseholdDeleted: () -> Unit = {},
     onHouseholdLeft: () -> Unit = {}
 ) {
@@ -93,6 +95,13 @@ fun HouseholdDetailsRoute(
     LaunchedEffect(uiState.hasLeft) {
         if (uiState.hasLeft) {
             onHouseholdLeft()
+        }
+    }
+
+    // Show confirmation snackbar when returning after adding an expense
+    LaunchedEffect(expenseAddedSignal) {
+        if (expenseAddedSignal > 0) {
+            viewModel.onExpenseAdded()
         }
     }
 
@@ -134,7 +143,9 @@ fun HouseholdDetailsRoute(
         onTransferAdminMessageShown = viewModel::onTransferAdminMessageShown,
         onLeaveClick = viewModel::onLeaveClick,
         onConfirmLeave = viewModel::onConfirmLeave,
-        onDismissLeaveDialog = viewModel::onDismissLeaveDialog
+        onDismissLeaveDialog = viewModel::onDismissLeaveDialog,
+        onAddExpenseClick = { onAddExpenseClick(householdId) },
+        onExpenseAddedMessageShown = viewModel::onExpenseAddedMessageShown
     )
 }
 
@@ -160,7 +171,9 @@ fun HouseholdDetailsScreen(
     onTransferAdminMessageShown: () -> Unit = {},
     onLeaveClick: () -> Unit = {},
     onConfirmLeave: () -> Unit = {},
-    onDismissLeaveDialog: () -> Unit = {}
+    onDismissLeaveDialog: () -> Unit = {},
+    onAddExpenseClick: () -> Unit = {},
+    onExpenseAddedMessageShown: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -179,6 +192,14 @@ fun HouseholdDetailsScreen(
         if (message != null) {
             snackbarHostState.showSnackbar(message)
             onTransferAdminMessageShown()
+        }
+    }
+
+    LaunchedEffect(uiState.expenseAddedMessage) {
+        val message = uiState.expenseAddedMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            onExpenseAddedMessageShown()
         }
     }
 
@@ -347,6 +368,7 @@ fun HouseholdDetailsScreen(
                     isAdmin = uiState.isAdmin,
                     onDeleteClick = onDeleteClick,
                     onLeaveClick = onLeaveClick,
+                    onAddExpenseClick = onAddExpenseClick,
                     onRemoveMemberClick = onRemoveMemberClick,
                     onMakeAdminClick = onMakeAdminClick,
                     onCopyInviteCode = { code ->
@@ -387,6 +409,7 @@ private fun HouseholdDetailsContent(
     isAdmin: Boolean,
     onDeleteClick: () -> Unit = {},
     onLeaveClick: () -> Unit = {},
+    onAddExpenseClick: () -> Unit = {},
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
     onMakeAdminClick: (HouseholdMember) -> Unit = {},
     onCopyInviteCode: (String) -> Unit = {}
@@ -543,6 +566,27 @@ private fun HouseholdDetailsContent(
                 color = SubtitleGray,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // ── Add expense action (all members) ────────────────────────────────
+        Button(
+            onClick = onAddExpenseClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PrimaryGreen,
+                contentColor = Color.White
+            )
+        ) {
+            Text(
+                text = "Add expense",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
             )
         }
 

@@ -265,6 +265,14 @@ class HouseholdDetailsViewModel(
         _uiState.update { it.copy(transferAdminMessage = null) }
     }
 
+    fun onExpenseAdded() {
+        _uiState.update { it.copy(expenseAddedMessage = "Expense added") }
+    }
+
+    fun onExpenseAddedMessageShown() {
+        _uiState.update { it.copy(expenseAddedMessage = null) }
+    }
+
     // ── Leave household actions ───────────────────────────────────────────────
 
     fun onLeaveClick() {
