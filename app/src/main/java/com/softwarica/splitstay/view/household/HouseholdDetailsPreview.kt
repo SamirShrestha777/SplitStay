@@ -23,6 +23,7 @@ private fun DetailsDataPreview() {
     HouseholdDetailsScreen(
         uiState = HouseholdDetailsUiState(
             isLoading = false,
+            currentUserId = "user1",
             isAdmin = true,
             household = HouseholdDetails(
                 id = "1",
@@ -69,6 +70,7 @@ private fun DetailsDangerZonePreview() {
     HouseholdDetailsScreen(
         uiState = HouseholdDetailsUiState(
             isLoading = false,
+            currentUserId = "user1",
             isAdmin = true,
             household = HouseholdDetails(
                 id = "1",
@@ -190,7 +192,7 @@ private fun EditValidationErrorPreview() {
     )
 }
 
-// ── Remove Member previews ─────────────────────────────────────────────────────
+// ── Member & Visibility previews (non-owner hides invite code card; privacy note + (You)) ──
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
@@ -198,6 +200,7 @@ private fun DetailsNonAdminMemberViewPreview() {
     HouseholdDetailsScreen(
         uiState = HouseholdDetailsUiState(
             isLoading = false,
+            currentUserId = "user2",
             isAdmin = false,
             household = HouseholdDetails(
                 id = "1",
@@ -207,7 +210,8 @@ private fun DetailsNonAdminMemberViewPreview() {
                 members = listOf(
                     HouseholdMember(householdId = "1", userId = "user1", name = "Aayush", role = "owner"),
                     HouseholdMember(householdId = "1", userId = "user2", name = "Bikash", role = "member"),
-                    HouseholdMember(householdId = "1", userId = "user3", name = "Chhavi", role = "member")
+                    HouseholdMember(householdId = "1", userId = "user3", name = "Chhavi", role = "member"),
+                    HouseholdMember(householdId = "1", userId = "user4", name = "Unknown", role = "member")
                 )
             )
         )

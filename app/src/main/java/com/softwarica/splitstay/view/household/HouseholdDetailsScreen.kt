@@ -55,8 +55,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -394,6 +397,7 @@ fun HouseholdDetailsScreen(
             else -> {
                 HouseholdDetailsContent(
                     household = uiState.household,
+                    currentUserId = uiState.currentUserId,
                     isAdmin = uiState.isAdmin,
                     onDeleteClick = onDeleteClick,
                     onLeaveClick = onLeaveClick,
@@ -445,6 +449,7 @@ fun HouseholdDetailsScreen(
 @Composable
 private fun HouseholdDetailsContent(
     household: HouseholdDetails,
+    currentUserId: String? = null,
     isAdmin: Boolean,
     onDeleteClick: () -> Unit = {},
     onLeaveClick: () -> Unit = {},
@@ -533,7 +538,7 @@ private fun HouseholdDetailsContent(
                 )
             }
 
-            if (household.inviteCode.isNotBlank()) {
+            if (isAdmin && household.inviteCode.isNotBlank()) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Column(
                     modifier = Modifier
@@ -627,15 +632,26 @@ private fun HouseholdDetailsContent(
             letterSpacing = 2.sp
         )
 
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = "Household records are visible to active members only. Emails and invite codes are hidden.",
+            color = SubtitleGray,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        )
+
         Spacer(modifier = Modifier.height(12.dp))
 
         household.members.forEach { member ->
             val isMemberAdmin = member.role.equals("owner", ignoreCase = true) ||
                 member.userId == household.createdBy
+            val isCurrentUser = currentUserId != null && member.userId == currentUserId
             val isActionableMember = isAdmin && !isMemberAdmin
             MemberRow(
                 member = member,
                 isAdminMember = isMemberAdmin,
+                isCurrentUser = isCurrentUser,
                 canRemove = isActionableMember,
                 canMakeAdmin = isActionableMember,
                 onRemoveClick = { onRemoveMemberClick(member) },
@@ -733,6 +749,7 @@ private fun HouseholdDetailsContent(
 private fun MemberRow(
     member: HouseholdMember,
     isAdminMember: Boolean,
+    isCurrentUser: Boolean = false,
     canRemove: Boolean = false,
     canMakeAdmin: Boolean = false,
     onRemoveClick: () -> Unit = {},
@@ -770,11 +787,19 @@ private fun MemberRow(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
+                val baseName = member.name.ifBlank { "Unknown" }
                 Text(
-                    text = member.name.ifBlank { "Unknown" },
-                    color = TitleColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = TitleColor, fontWeight = FontWeight.SemiBold)) {
+                            append(baseName)
+                        }
+                        if (isCurrentUser) {
+                            withStyle(SpanStyle(color = SubtitleGray, fontWeight = FontWeight.Medium)) {
+                                append(" (You)")
+                            }
+                        }
+                    },
+                    fontSize = 15.sp
                 )
             }
 

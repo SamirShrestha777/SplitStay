@@ -117,6 +117,7 @@ class HouseholdDetailsRepository {
                         columns = Columns.raw("household_id, user_id, role, joined_at")
                     ) {
                         filter { eq("household_id", householdId) }
+                        order(column = "joined_at", order = Order.ASCENDING)
                     }
                     .decodeList<MemberRow>()
 
@@ -134,13 +135,8 @@ class HouseholdDetailsRepository {
                         }
                 }
 
-                val details = HouseholdDetails(
-                    id = householdRow.id,
-                    name = householdRow.name,
-                    inviteCode = householdRow.inviteCode,
-                    createdBy = householdRow.createdBy,
-                    createdAt = householdRow.createdAt,
-                    members = memberRows.map { m ->
+                val sortedMembers = memberRows
+                    .map { m ->
                         HouseholdMember(
                             householdId = m.householdId,
                             userId = m.userId,
@@ -149,6 +145,20 @@ class HouseholdDetailsRepository {
                             name = namesByUserId[m.userId] ?: "Unknown"
                         )
                     }
+                    .sortedWith(
+                        compareBy<HouseholdMember>(
+                            { !(it.userId == householdRow.createdBy || it.role.equals("owner", ignoreCase = true)) },
+                            { it.joinedAt }
+                        )
+                    )
+
+                val details = HouseholdDetails(
+                    id = householdRow.id,
+                    name = householdRow.name,
+                    inviteCode = householdRow.inviteCode,
+                    createdBy = householdRow.createdBy,
+                    createdAt = householdRow.createdAt,
+                    members = sortedMembers
                 )
                 Result.success(details)
             } catch (e: CancellationException) {
