@@ -23,5 +23,11 @@ data class HouseholdDetailsUiState(
     val memberToRemove: HouseholdMember? = null,
     val isRemoving: Boolean = false,
     val removeError: String? = null,
-    val removedMessage: String? = null
+    val removedMessage: String? = null,
+
+    // ── Transfer admin state ────────────────────────────────────────────────
+    val memberToMakeAdmin: HouseholdMember? = null,
+    val isTransferringAdmin: Boolean = false,
+    val transferAdminError: String? = null,
+    val transferAdminMessage: String? = null
 )

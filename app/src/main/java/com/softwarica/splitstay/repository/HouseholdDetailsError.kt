@@ -15,6 +15,9 @@ sealed class HouseholdDetailsError : Exception() {
     /** The member still has unsettled dues and cannot be removed. */
     data object NotSettled : HouseholdDetailsError()
 
+    /** The target user is the same as the current admin. */
+    data object SameUser : HouseholdDetailsError()
+
     /** Device is offline or the request timed out. */
     data object Network : HouseholdDetailsError()
 

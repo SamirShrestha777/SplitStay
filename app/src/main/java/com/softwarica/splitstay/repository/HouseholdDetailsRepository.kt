@@ -239,10 +239,57 @@ class HouseholdDetailsRepository {
     }
 
     /**
+     * Transfers household administration (ownership) to another member via the
+     * `transfer_household_admin` RPC (owner only), then verifies `household.created_by` updated.
+     */
+    suspend fun transferAdmin(
+        householdId: String,
+        newOwnerUserId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+
+            client.postgrest.rpc(
+                function = "transfer_household_admin",
+                parameters = buildJsonObject {
+                    put("hid", householdId)
+                    put("new_owner", newOwnerUserId)
+                }
+            )
+
+            // Verify that household.created_by now points to the new owner
+            val updated = client.postgrest["household"]
+                .select(columns = Columns.raw("created_by")) {
+                    filter { eq("id", householdId) }
+                    limit(1)
+                }
+                .decodeSingleOrNull<CreatedByOnly>()
+                ?: return@withContext Result.failure(HouseholdDetailsError.NotFound)
+
+            if (updated.createdBy != newOwnerUserId) {
+                return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
+
+    /**
      * Minimal row shape used only for existence checks.
      */
     @Serializable
     private data class IdOnly(val id: String = "")
+
+    /**
+     * Minimal row shape used to verify ownership transfer on `household`.
+     */
+    @Serializable
+    private data class CreatedByOnly(@SerialName("created_by") val createdBy: String = "")
 
     // ── Error mapping ──────────────────────────────────────────────────────────
 
@@ -271,6 +318,8 @@ class HouseholdDetailsRepository {
                 }.lowercase()
 
                 when {
+                    "same_user" in msg -> HouseholdDetailsError.SameUser
+
                     "member_not_settled" in msg ||
                     "not_settled" in msg -> HouseholdDetailsError.NotSettled
 
