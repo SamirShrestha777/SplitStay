@@ -1,0 +1,50 @@
+package com.softwarica.splitstay.view.expense
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.softwarica.splitstay.navigation.AppNavigator
+import com.softwarica.splitstay.ui.theme.SplitStayTheme
+
+/**
+ * Activity that hosts the Expense History screen for a household.
+ * Receives the household ID via Intent extra "HOUSEHOLD_ID".
+ */
+class ExpenseHistoryActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val householdId = intent.getStringExtra("HOUSEHOLD_ID") ?: ""
+
+        setContent {
+            SplitStayTheme {
+                var expenseAddedSignal by remember { mutableIntStateOf(0) }
+                val addExpenseLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    if (result.resultCode == RESULT_OK) {
+                        expenseAddedSignal++
+                    }
+                }
+
+                ExpenseHistoryRoute(
+                    householdId = householdId,
+                    expenseAddedSignal = expenseAddedSignal,
+                    onBackClick = { finish() },
+                    onAddExpenseClick = { id ->
+                        addExpenseLauncher.launch(AppNavigator.addExpenseIntent(this, id))
+                    }
+                )
+            }
+        }
+    }
+}
