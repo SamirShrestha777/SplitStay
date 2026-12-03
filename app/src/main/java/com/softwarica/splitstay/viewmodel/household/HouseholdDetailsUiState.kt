@@ -38,5 +38,11 @@ data class HouseholdDetailsUiState(
     val hasLeft: Boolean = false,
 
     // ── Expense feedback state ──────────────────────────────────────────────
-    val expenseAddedMessage: String? = null
+    val expenseAddedMessage: String? = null,
+
+    // ── Renew invite code state ─────────────────────────────────────────────
+    val showRenewCodeDialog: Boolean = false,
+    val isRenewingCode: Boolean = false,
+    val renewCodeError: String? = null,
+    val renewCodeMessage: String? = null
 )

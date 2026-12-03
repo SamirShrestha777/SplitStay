@@ -356,6 +356,35 @@ class HouseholdDetailsRepository {
         }
 
     /**
+     * Generates and persists a fresh invite code via the `renew_invite_code` RPC (owner only).
+     * Returns the new invite code on success.
+     */
+    suspend fun renewInviteCode(householdId: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                client.auth.currentUserOrNull()?.id
+                    ?: return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+
+                val newCode = client.postgrest.rpc(
+                    function = "renew_invite_code",
+                    parameters = buildJsonObject {
+                        put("hid", householdId)
+                    }
+                ).decodeAs<String>()
+
+                if (newCode.isBlank()) {
+                    return@withContext Result.failure(HouseholdDetailsError.Unknown)
+                }
+
+                Result.success(newCode)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(mapError(e))
+            }
+        }
+
+    /**
      * Minimal row shape used only for existence checks.
      */
     @Serializable
