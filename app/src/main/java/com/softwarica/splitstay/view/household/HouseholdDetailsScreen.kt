@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.Button
@@ -116,7 +119,11 @@ fun HouseholdDetailsRoute(
         onRemoveMemberClick = viewModel::onRemoveClick,
         onConfirmRemoveMember = viewModel::onConfirmRemove,
         onDismissRemoveDialog = viewModel::onDismissRemoveDialog,
-        onRemovedMessageShown = viewModel::onRemovedMessageShown
+        onRemovedMessageShown = viewModel::onRemovedMessageShown,
+        onMakeAdminClick = viewModel::onMakeAdminClick,
+        onConfirmTransferAdmin = viewModel::onConfirmTransferAdmin,
+        onDismissTransferAdminDialog = viewModel::onDismissTransferAdminDialog,
+        onTransferAdminMessageShown = viewModel::onTransferAdminMessageShown
     )
 }
 
@@ -135,7 +142,11 @@ fun HouseholdDetailsScreen(
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
     onConfirmRemoveMember: () -> Unit = {},
     onDismissRemoveDialog: () -> Unit = {},
-    onRemovedMessageShown: () -> Unit = {}
+    onRemovedMessageShown: () -> Unit = {},
+    onMakeAdminClick: (HouseholdMember) -> Unit = {},
+    onConfirmTransferAdmin: () -> Unit = {},
+    onDismissTransferAdminDialog: () -> Unit = {},
+    onTransferAdminMessageShown: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -146,6 +157,14 @@ fun HouseholdDetailsScreen(
         if (message != null) {
             snackbarHostState.showSnackbar(message)
             onRemovedMessageShown()
+        }
+    }
+
+    LaunchedEffect(uiState.transferAdminMessage) {
+        val message = uiState.transferAdminMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            onTransferAdminMessageShown()
         }
     }
 
@@ -171,6 +190,18 @@ fun HouseholdDetailsScreen(
             removeError = uiState.removeError,
             onConfirmRemove = onConfirmRemoveMember,
             onDismiss = onDismissRemoveDialog
+        )
+    }
+
+    // ── Transfer admin confirmation dialog ───────────────────────────────────
+    val memberToMakeAdmin = uiState.memberToMakeAdmin
+    if (memberToMakeAdmin != null) {
+        TransferAdminDialog(
+            memberName = memberToMakeAdmin.name,
+            isTransferring = uiState.isTransferringAdmin,
+            transferError = uiState.transferAdminError,
+            onConfirmTransfer = onConfirmTransferAdmin,
+            onDismiss = onDismissTransferAdminDialog
         )
     }
 
@@ -287,6 +318,7 @@ fun HouseholdDetailsScreen(
                     isAdmin = uiState.isAdmin,
                     onDeleteClick = onDeleteClick,
                     onRemoveMemberClick = onRemoveMemberClick,
+                    onMakeAdminClick = onMakeAdminClick,
                     onCopyInviteCode = { code ->
                         val clipboard =
                             context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -325,6 +357,7 @@ private fun HouseholdDetailsContent(
     isAdmin: Boolean,
     onDeleteClick: () -> Unit = {},
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
+    onMakeAdminClick: (HouseholdMember) -> Unit = {},
     onCopyInviteCode: (String) -> Unit = {}
 ) {
     Column(
@@ -461,12 +494,14 @@ private fun HouseholdDetailsContent(
         household.members.forEach { member ->
             val isMemberAdmin = member.role.equals("owner", ignoreCase = true) ||
                 member.userId == household.createdBy
-            val canRemove = isAdmin && !isMemberAdmin
+            val isActionableMember = isAdmin && !isMemberAdmin
             MemberRow(
                 member = member,
                 isAdminMember = isMemberAdmin,
-                canRemove = canRemove,
-                onRemoveClick = { onRemoveMemberClick(member) }
+                canRemove = isActionableMember,
+                canMakeAdmin = isActionableMember,
+                onRemoveClick = { onRemoveMemberClick(member) },
+                onMakeAdminClick = { onMakeAdminClick(member) }
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -522,75 +557,118 @@ private fun MemberRow(
     member: HouseholdMember,
     isAdminMember: Boolean,
     canRemove: Boolean = false,
-    onRemoveClick: () -> Unit = {}
+    canMakeAdmin: Boolean = false,
+    onRemoveClick: () -> Unit = {},
+    onMakeAdminClick: () -> Unit = {}
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(CardBackground)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Avatar circle with initial
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(
-                    color = if (isAdminMember) PrimaryGreen else MemberBadgeBackground,
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = member.name.firstOrNull()?.uppercase() ?: "?",
-                color = if (isAdminMember) Color.White else MemberBadgeText,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = member.name.ifBlank { "Unknown" },
-                color = TitleColor,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        // Role badge
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (isAdminMember) AdminBadgeBackground else MemberBadgeBackground
-                )
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-        ) {
-            Text(
-                text = if (isAdminMember) "Admin" else "Member",
-                color = if (isAdminMember) Color.White else MemberBadgeText,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        // Remove action — visible only to admin, never on admin's own row
-        if (canRemove) {
-            Spacer(modifier = Modifier.width(6.dp))
-            IconButton(
-                onClick = onRemoveClick,
-                modifier = Modifier.size(32.dp)
+            // Avatar circle with initial
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        color = if (isAdminMember) PrimaryGreen else MemberBadgeBackground,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.PersonRemove,
-                    contentDescription = "Remove ${member.name.ifBlank { "member" }}",
-                    tint = ErrorRed,
-                    modifier = Modifier.size(18.dp)
+                Text(
+                    text = member.name.firstOrNull()?.uppercase() ?: "?",
+                    color = if (isAdminMember) Color.White else MemberBadgeText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
                 )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = member.name.ifBlank { "Unknown" },
+                    color = TitleColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Role badge
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isAdminMember) AdminBadgeBackground else MemberBadgeBackground
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (isAdminMember) "Admin" else "Member",
+                    color = if (isAdminMember) Color.White else MemberBadgeText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Remove action — visible only to owner, never on owner's own row
+            if (canRemove) {
+                Spacer(modifier = Modifier.width(6.dp))
+                IconButton(
+                    onClick = onRemoveClick,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.PersonRemove,
+                        contentDescription = "Remove ${member.name.ifBlank { "member" }}",
+                        tint = ErrorRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        // Make admin action — visible only to owner, never on owner's own row
+        if (canMakeAdmin) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PrimaryGreen.copy(alpha = 0.08f))
+                        .border(
+                            width = 1.dp,
+                            color = PrimaryGreen.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable(onClick = onMakeAdminClick)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = PrimaryGreen,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Make admin",
+                        color = PrimaryGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

@@ -191,6 +191,95 @@ class HouseholdDetailsViewModel(
         _uiState.update { it.copy(removedMessage = null) }
     }
 
+    // ── Transfer admin actions ────────────────────────────────────────────────
+
+    fun onMakeAdminClick(member: HouseholdMember) {
+        val state = _uiState.value
+        if (state.isTransferringAdmin || state.isRemoving || state.isDeleting) return
+        if (!state.isAdmin) return
+        if (isAdminMember(member, state.household)) return
+
+        _uiState.update {
+            it.copy(
+                memberToMakeAdmin = member,
+                transferAdminError = null,
+                transferAdminMessage = null
+            )
+        }
+    }
+
+    fun onDismissTransferAdminDialog() {
+        if (_uiState.value.isTransferringAdmin) return
+        _uiState.update { it.copy(memberToMakeAdmin = null, transferAdminError = null) }
+    }
+
+    fun onConfirmTransferAdmin() {
+        val state = _uiState.value
+        if (state.isTransferringAdmin) return
+        if (!state.isAdmin) return
+        val member = state.memberToMakeAdmin ?: return
+        if (isAdminMember(member, state.household)) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isTransferringAdmin = true, transferAdminError = null) }
+
+            repository.transferAdmin(householdId, member.userId).fold(
+                onSuccess = {
+                    val currentUserId = repository.currentUserId()
+                    _uiState.update { current ->
+                        current.copy(
+                            isTransferringAdmin = false,
+                            memberToMakeAdmin = null,
+                            transferAdminError = null,
+                            transferAdminMessage = "Admin transferred",
+                            isAdmin = false,
+                            household = current.household?.let { h ->
+                                h.copy(
+                                    createdBy = member.userId,
+                                    members = h.members.map { m ->
+                                        when (m.userId) {
+                                            member.userId -> m.copy(role = "owner")
+                                            currentUserId -> m.copy(role = "member")
+                                            else -> m
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+                    loadDetails(showLoading = false)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isTransferringAdmin = false,
+                            transferAdminError = friendlyTransferAdminMessage(error)
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun onTransferAdminMessageShown() {
+        _uiState.update { it.copy(transferAdminMessage = null) }
+    }
+
+    private fun friendlyTransferAdminMessage(error: Throwable): String {
+        return when (error) {
+            is HouseholdDetailsError.NotAllowed ->
+                "Only the admin can transfer administration."
+            is HouseholdDetailsError.SameUser ->
+                "You are already the admin of this household."
+            is HouseholdDetailsError.NotFound ->
+                "Member not found. They may have left the household."
+            is HouseholdDetailsError.Network ->
+                "Couldn't transfer admin. Check your connection and try again."
+            else ->
+                "Something went wrong. Try again."
+        }
+    }
+
     private fun isAdminMember(member: HouseholdMember, household: HouseholdDetails?): Boolean {
         val currentUserId = repository.currentUserId()
         return member.role.equals("owner", ignoreCase = true) ||

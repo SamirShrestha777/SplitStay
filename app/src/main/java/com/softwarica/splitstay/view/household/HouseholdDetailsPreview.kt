@@ -261,3 +261,41 @@ private fun RemoveMemberDialogNetworkErrorPreview() {
         onDismiss = {}
     )
 }
+
+// ── Transfer Admin previews ────────────────────────────────────────────────────
+
+@Preview(showBackground = true)
+@Composable
+private fun TransferAdminDialogPreview() {
+    TransferAdminDialog(
+        memberName = "Bikash",
+        isTransferring = false,
+        transferError = null,
+        onConfirmTransfer = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TransferAdminDialogTransferringPreview() {
+    TransferAdminDialog(
+        memberName = "Bikash",
+        isTransferring = true,
+        transferError = null,
+        onConfirmTransfer = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TransferAdminDialogErrorPreview() {
+    TransferAdminDialog(
+        memberName = "Bikash",
+        isTransferring = false,
+        transferError = "Couldn't transfer admin. Check your connection and try again.",
+        onConfirmTransfer = {},
+        onDismiss = {}
+    )
+}
