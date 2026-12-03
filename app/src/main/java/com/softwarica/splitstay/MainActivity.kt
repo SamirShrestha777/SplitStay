@@ -3,57 +3,84 @@ package com.softwarica.splitstay
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.lifecycleScope
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.ViewModelProvider
 import com.softwarica.splitstay.navigation.AppNavigator
 import com.softwarica.splitstay.repository.SupabaseClientProvider
-import io.github.jan.supabase.auth.auth
+import com.softwarica.splitstay.ui.theme.SplitStayTheme
+import com.softwarica.splitstay.view.login.SessionErrorRetryScreen
+import com.softwarica.splitstay.view.login.SessionLoadingScreen
+import com.softwarica.splitstay.viewmodel.login.SessionRestoreDestination
+import com.softwarica.splitstay.viewmodel.login.SessionRestoreViewModel
 import io.github.jan.supabase.auth.handleDeeplinks
-import io.github.jan.supabase.auth.status.SessionStatus
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private lateinit var restoreViewModel: SessionRestoreViewModel
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleAuthCallback(intent)
+        enableEdgeToEdge()
+
+        handleIncomingDeeplink(intent)
+        restoreViewModel = ViewModelProvider(this)[SessionRestoreViewModel::class.java]
+
+        setContent {
+            SplitStayTheme {
+                val restoreState by restoreViewModel.uiState.collectAsState()
+
+                LaunchedEffect(restoreState.destination) {
+                    when (val dest = restoreState.destination) {
+                        is SessionRestoreDestination.HouseholdDetails -> {
+                            AppNavigator.toHouseholdDetails(
+                                context = this@MainActivity,
+                                householdId = dest.householdId,
+                                finishCurrent = true
+                            )
+                        }
+
+                        SessionRestoreDestination.CreateHousehold -> {
+                            AppNavigator.toCreateHousehold(this@MainActivity)
+                            finish()
+                        }
+
+                        SessionRestoreDestination.Welcome -> {
+                            AppNavigator.toWelcome(this@MainActivity, finishCurrent = true)
+                        }
+
+                        null -> Unit
+                    }
+                }
+
+                val networkError = restoreState.networkError
+                if (networkError != null) {
+                    SessionErrorRetryScreen(
+                        message = networkError,
+                        onRetryClick = restoreViewModel::retry
+                    )
+                } else {
+                    SessionLoadingScreen()
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleAuthCallback(intent)
+        handleIncomingDeeplink(intent)
+        if (::restoreViewModel.isInitialized) {
+            restoreViewModel.restoreSession()
+        }
     }
 
-    private fun handleAuthCallback(intent: Intent?) {
-        lifecycleScope.launch {
-            val client = SupabaseClientProvider.client
-
-            try {
-
-                if (intent?.data != null) {
-                    client.handleDeeplinks(intent)
-                }
-
-
-                client.auth.sessionStatus.first { it !is SessionStatus.Initializing }
-
-                val user = client.auth.currentUserOrNull()
-
-                if (user != null) {
-
-                    AppNavigator.toCreateHousehold(this@MainActivity)
-                } else {
-
-                    AppNavigator.toWelcome(this@MainActivity, finishCurrent = true)
-                    return@launch
-                }
-
-                finish()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                AppNavigator.toWelcome(this@MainActivity, finishCurrent = true)
-            }
+    private fun handleIncomingDeeplink(intent: Intent?) {
+        if (intent?.data != null) {
+            runCatching { SupabaseClientProvider.client.handleDeeplinks(intent) }
         }
     }
 }

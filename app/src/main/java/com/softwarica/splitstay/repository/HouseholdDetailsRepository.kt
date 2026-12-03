@@ -8,6 +8,7 @@ import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,41 @@ class HouseholdDetailsRepository {
         val id: String = "",
         val name: String? = null
     )
+
+    /**
+     * Minimal row shape for querying the user's most recent household membership.
+     */
+    @Serializable
+    private data class RecentMembershipRow(
+        @SerialName("household_id") val householdId: String = "",
+        @SerialName("joined_at") val joinedAt: String = ""
+    )
+
+    /**
+     * Returns the most recently joined household ID for [userId], or null if they belong to none.
+     */
+    suspend fun getMostRecentHouseholdId(userId: String): Result<String?> =
+        withContext(Dispatchers.IO) {
+            try {
+                if (userId.isBlank()) {
+                    return@withContext Result.failure(HouseholdDetailsError.SessionInvalid)
+                }
+
+                val row = client.postgrest["household_member"]
+                    .select(columns = Columns.raw("household_id, joined_at")) {
+                        filter { eq("user_id", userId) }
+                        order(column = "joined_at", order = Order.DESCENDING)
+                        limit(1)
+                    }
+                    .decodeSingleOrNull<RecentMembershipRow>()
+
+                Result.success(row?.householdId?.takeIf { it.isNotBlank() })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(mapError(e))
+            }
+        }
 
     /**
      * Fetches a household, its members, and their profile display names.
@@ -364,6 +400,11 @@ class HouseholdDetailsRepository {
                 }.lowercase()
 
                 when {
+                    e.statusCode == 401 ||
+                    "jwt" in msg ||
+                    "session_not_found" in msg ||
+                    "invalid refresh token" in msg -> HouseholdDetailsError.SessionInvalid
+
                     "owner_cannot_leave" in msg -> HouseholdDetailsError.OwnerCannotLeave
 
                     "not_member" in msg -> HouseholdDetailsError.NotMember
