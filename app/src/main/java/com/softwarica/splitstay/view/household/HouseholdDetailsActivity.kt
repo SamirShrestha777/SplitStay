@@ -46,6 +46,9 @@ class HouseholdDetailsActivity : ComponentActivity() {
                     onAddExpenseClick = { id ->
                         addExpenseLauncher.launch(AppNavigator.addExpenseIntent(this, id))
                     },
+                    onExpenseHistoryClick = { id ->
+                        AppNavigator.toExpenseHistory(this, id)
+                    },
                     onHouseholdDeleted = {
                         AppNavigator.toHome(this)
                     },

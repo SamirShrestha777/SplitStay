@@ -81,6 +81,7 @@ fun HouseholdDetailsRoute(
     onBackClick: () -> Unit = {},
     onEditClick: (String) -> Unit = {},
     onAddExpenseClick: (String) -> Unit = {},
+    onExpenseHistoryClick: (String) -> Unit = {},
     onHouseholdDeleted: () -> Unit = {},
     onHouseholdLeft: () -> Unit = {}
 ) {
@@ -151,6 +152,7 @@ fun HouseholdDetailsRoute(
         onConfirmLeave = viewModel::onConfirmLeave,
         onDismissLeaveDialog = viewModel::onDismissLeaveDialog,
         onAddExpenseClick = { onAddExpenseClick(householdId) },
+        onExpenseHistoryClick = { onExpenseHistoryClick(householdId) },
         onExpenseAddedMessageShown = viewModel::onExpenseAddedMessageShown,
         onRenewCodeClick = viewModel::onRenewCodeClick,
         onConfirmRenewCode = viewModel::onConfirmRenewCode,
@@ -183,6 +185,7 @@ fun HouseholdDetailsScreen(
     onConfirmLeave: () -> Unit = {},
     onDismissLeaveDialog: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
+    onExpenseHistoryClick: () -> Unit = {},
     onExpenseAddedMessageShown: () -> Unit = {},
     onRenewCodeClick: () -> Unit = {},
     onConfirmRenewCode: () -> Unit = {},
@@ -402,6 +405,7 @@ fun HouseholdDetailsScreen(
                     onDeleteClick = onDeleteClick,
                     onLeaveClick = onLeaveClick,
                     onAddExpenseClick = onAddExpenseClick,
+                    onExpenseHistoryClick = onExpenseHistoryClick,
                     onRemoveMemberClick = onRemoveMemberClick,
                     onMakeAdminClick = onMakeAdminClick,
                     onRenewCodeClick = onRenewCodeClick,
@@ -454,6 +458,7 @@ private fun HouseholdDetailsContent(
     onDeleteClick: () -> Unit = {},
     onLeaveClick: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
+    onExpenseHistoryClick: () -> Unit = {},
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
     onMakeAdminClick: (HouseholdMember) -> Unit = {},
     onRenewCodeClick: () -> Unit = {},
@@ -671,7 +676,7 @@ private fun HouseholdDetailsContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ── Add expense action (all members) ────────────────────────────────
+        // ── Expense actions (all members) ─────────────────────────────────
         Button(
             onClick = onAddExpenseClick,
             modifier = Modifier
@@ -687,6 +692,24 @@ private fun HouseholdDetailsContent(
                 text = "Add expense",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = onExpenseHistoryClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryGreen)
+        ) {
+            Text(
+                text = "Expense history",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryGreen
             )
         }
 
