@@ -10,6 +10,7 @@ data class HouseholdDetailsUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
     val household: HouseholdDetails? = null,
+    val currentUserId: String? = null,
     val isAdmin: Boolean = false,
 
     // ── Delete household state ──────────────────────────────────────────────

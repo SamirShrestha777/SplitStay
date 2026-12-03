@@ -45,6 +45,7 @@ class HouseholdDetailsViewModel(
                         it.copy(
                             isLoading = false,
                             household = details,
+                            currentUserId = currentUserId,
                             isAdmin = currentUserId != null && details.createdBy == currentUserId,
                             errorMessage = null
                         )
@@ -242,7 +243,12 @@ class HouseholdDetailsViewModel(
                                             currentUserId -> m.copy(role = "member")
                                             else -> m
                                         }
-                                    }
+                                    }.sortedWith(
+                                        compareBy<HouseholdMember>(
+                                            { !(it.userId == member.userId || it.role.equals("owner", ignoreCase = true)) },
+                                            { it.joinedAt }
+                                        )
+                                    )
                                 )
                             }
                         )
