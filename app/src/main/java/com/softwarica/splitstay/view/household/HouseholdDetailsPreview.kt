@@ -349,3 +349,38 @@ private fun LeaveHouseholdDialogOwnerErrorPreview() {
         onDismiss = {}
     )
 }
+
+// ── Renew Invite Code previews ─────────────────────────────────────────────────
+
+@Preview(showBackground = true)
+@Composable
+private fun RenewInviteCodeDialogPreview() {
+    RenewInviteCodeDialog(
+        isRenewing = false,
+        renewError = null,
+        onConfirmRenew = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RenewInviteCodeDialogRenewingPreview() {
+    RenewInviteCodeDialog(
+        isRenewing = true,
+        renewError = null,
+        onConfirmRenew = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun RenewInviteCodeDialogErrorPreview() {
+    RenewInviteCodeDialog(
+        isRenewing = false,
+        renewError = "Only the admin can renew the code.",
+        onConfirmRenew = {},
+        onDismiss = {}
+    )
+}

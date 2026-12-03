@@ -3,6 +3,7 @@ package com.softwarica.splitstay.view.household
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.PersonRemove
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -145,7 +148,11 @@ fun HouseholdDetailsRoute(
         onConfirmLeave = viewModel::onConfirmLeave,
         onDismissLeaveDialog = viewModel::onDismissLeaveDialog,
         onAddExpenseClick = { onAddExpenseClick(householdId) },
-        onExpenseAddedMessageShown = viewModel::onExpenseAddedMessageShown
+        onExpenseAddedMessageShown = viewModel::onExpenseAddedMessageShown,
+        onRenewCodeClick = viewModel::onRenewCodeClick,
+        onConfirmRenewCode = viewModel::onConfirmRenewCode,
+        onDismissRenewCodeDialog = viewModel::onDismissRenewCodeDialog,
+        onRenewCodeMessageShown = viewModel::onRenewCodeMessageShown
     )
 }
 
@@ -173,7 +180,11 @@ fun HouseholdDetailsScreen(
     onConfirmLeave: () -> Unit = {},
     onDismissLeaveDialog: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
-    onExpenseAddedMessageShown: () -> Unit = {}
+    onExpenseAddedMessageShown: () -> Unit = {},
+    onRenewCodeClick: () -> Unit = {},
+    onConfirmRenewCode: () -> Unit = {},
+    onDismissRenewCodeDialog: () -> Unit = {},
+    onRenewCodeMessageShown: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -200,6 +211,14 @@ fun HouseholdDetailsScreen(
         if (message != null) {
             snackbarHostState.showSnackbar(message)
             onExpenseAddedMessageShown()
+        }
+    }
+
+    LaunchedEffect(uiState.renewCodeMessage) {
+        val message = uiState.renewCodeMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            onRenewCodeMessageShown()
         }
     }
 
@@ -248,6 +267,16 @@ fun HouseholdDetailsScreen(
             leaveError = uiState.leaveError,
             onConfirmLeave = onConfirmLeave,
             onDismiss = onDismissLeaveDialog
+        )
+    }
+
+    // ── Renew invite code confirmation dialog ────────────────────────────────
+    if (uiState.showRenewCodeDialog) {
+        RenewInviteCodeDialog(
+            isRenewing = uiState.isRenewingCode,
+            renewError = uiState.renewCodeError,
+            onConfirmRenew = onConfirmRenewCode,
+            onDismiss = onDismissRenewCodeDialog
         )
     }
 
@@ -371,6 +400,7 @@ fun HouseholdDetailsScreen(
                     onAddExpenseClick = onAddExpenseClick,
                     onRemoveMemberClick = onRemoveMemberClick,
                     onMakeAdminClick = onMakeAdminClick,
+                    onRenewCodeClick = onRenewCodeClick,
                     onCopyInviteCode = { code ->
                         val clipboard =
                             context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -378,6 +408,15 @@ fun HouseholdDetailsScreen(
                         scope.launch {
                             snackbarHostState.showSnackbar("Invite code copied")
                         }
+                    },
+                    onShareInviteCode = { name, code ->
+                        val householdLabel = name.ifBlank { "our household" }
+                        val shareText = "Join $householdLabel on SplitStay with invite code $code"
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Share invite code"))
                     }
                 )
             }
@@ -412,7 +451,9 @@ private fun HouseholdDetailsContent(
     onAddExpenseClick: () -> Unit = {},
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
     onMakeAdminClick: (HouseholdMember) -> Unit = {},
-    onCopyInviteCode: (String) -> Unit = {}
+    onRenewCodeClick: () -> Unit = {},
+    onCopyInviteCode: (String) -> Unit = {},
+    onShareInviteCode: (String, String) -> Unit = { _, _ -> }
 ) {
     Column(
         modifier = Modifier
@@ -494,39 +535,82 @@ private fun HouseholdDetailsContent(
 
             if (household.inviteCode.isNotBlank()) {
                 Spacer(modifier = Modifier.height(14.dp))
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(PrimaryGreen.copy(alpha = 0.08f))
-                        .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Invite code",
-                            color = SubtitleGray,
-                            fontSize = 11.sp
-                        )
-                        Text(
-                            text = household.inviteCode,
-                            color = PrimaryGreen,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCopyInviteCode(household.inviteCode) },
-                        modifier = Modifier.size(36.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = "Copy invite code",
-                            tint = PrimaryGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Invite code",
+                                color = SubtitleGray,
+                                fontSize = 11.sp
+                            )
+                            Text(
+                                text = household.inviteCode,
+                                color = PrimaryGreen,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.5.sp
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onCopyInviteCode(household.inviteCode) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copy invite code",
+                                    tint = PrimaryGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onShareInviteCode(household.name, household.inviteCode) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Share,
+                                    contentDescription = "Share invite code",
+                                    tint = PrimaryGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Renew code action — visible only to the household owner
+                    if (isAdmin) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onRenewCodeClick)
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                tint = PrimaryGreen,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Renew code",
+                                color = PrimaryGreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }

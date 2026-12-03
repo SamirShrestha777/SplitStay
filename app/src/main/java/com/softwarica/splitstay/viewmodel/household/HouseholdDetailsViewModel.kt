@@ -273,6 +273,81 @@ class HouseholdDetailsViewModel(
         _uiState.update { it.copy(expenseAddedMessage = null) }
     }
 
+    // ── Renew invite code actions ─────────────────────────────────────────────
+
+    fun onRenewCodeClick() {
+        val state = _uiState.value
+        if (state.isRenewingCode || state.isLeaving || state.isTransferringAdmin ||
+            state.isRemoving || state.isDeleting
+        ) {
+            return
+        }
+        if (!state.isAdmin) return
+        if (state.household == null) return
+
+        _uiState.update {
+            it.copy(
+                showRenewCodeDialog = true,
+                renewCodeError = null,
+                renewCodeMessage = null
+            )
+        }
+    }
+
+    fun onDismissRenewCodeDialog() {
+        if (_uiState.value.isRenewingCode) return
+        _uiState.update { it.copy(showRenewCodeDialog = false, renewCodeError = null) }
+    }
+
+    fun onConfirmRenewCode() {
+        val state = _uiState.value
+        if (state.isRenewingCode) return
+        if (!state.isAdmin) return
+        if (state.household == null) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRenewingCode = true, renewCodeError = null) }
+
+            repository.renewInviteCode(householdId).fold(
+                onSuccess = { newCode ->
+                    _uiState.update { current ->
+                        current.copy(
+                            isRenewingCode = false,
+                            showRenewCodeDialog = false,
+                            renewCodeError = null,
+                            renewCodeMessage = "Invite code renewed",
+                            household = current.household?.copy(inviteCode = newCode)
+                        )
+                    }
+                    loadDetails(showLoading = false)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isRenewingCode = false,
+                            renewCodeError = friendlyRenewCodeMessage(error)
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun onRenewCodeMessageShown() {
+        _uiState.update { it.copy(renewCodeMessage = null) }
+    }
+
+    private fun friendlyRenewCodeMessage(error: Throwable): String {
+        return when (error) {
+            is HouseholdDetailsError.NotAllowed ->
+                "Only the admin can renew the code."
+            is HouseholdDetailsError.Network ->
+                "Couldn't renew code. Check your connection and try again."
+            else ->
+                "Something went wrong. Try again."
+        }
+    }
+
     // ── Leave household actions ───────────────────────────────────────────────
 
     fun onLeaveClick() {
