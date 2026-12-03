@@ -1,0 +1,24 @@
+package com.softwarica.splitstay.viewmodel.expense
+
+import com.softwarica.splitstay.model.HouseholdMember
+
+/**
+ * UI state for the Add Expense screen.
+ */
+data class AddExpenseUiState(
+    val isLoadingMembers: Boolean = true,
+    val loadError: String? = null,
+    val householdName: String = "",
+    val payerName: String = "You",
+    val title: String = "",
+    val amountText: String = "",
+    val members: List<HouseholdMember> = emptyList(),
+    val selectedParticipantIds: Set<String> = emptySet(),
+    val participantShares: Map<String, String> = emptyMap(),
+    val titleError: String? = null,
+    val amountError: String? = null,
+    val participantsError: String? = null,
+    val submitError: String? = null,
+    val isSaving: Boolean = false,
+    val isSaved: Boolean = false
+)

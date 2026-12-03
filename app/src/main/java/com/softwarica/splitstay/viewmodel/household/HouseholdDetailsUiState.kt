@@ -35,5 +35,8 @@ data class HouseholdDetailsUiState(
     val showLeaveDialog: Boolean = false,
     val isLeaving: Boolean = false,
     val leaveError: String? = null,
-    val hasLeft: Boolean = false
+    val hasLeft: Boolean = false,
+
+    // ── Expense feedback state ──────────────────────────────────────────────
+    val expenseAddedMessage: String? = null
 )
