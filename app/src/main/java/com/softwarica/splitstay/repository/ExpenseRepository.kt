@@ -152,6 +152,15 @@ class ExpenseRepository(
         participantUserIds: List<String>
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
+            val distinctParticipants = participantUserIds
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+
+            if (distinctParticipants.isEmpty()) {
+                return@withContext Result.failure(ExpenseError.InvalidParticipants)
+            }
+
             client.auth.currentUserOrNull()?.id
                 ?: return@withContext Result.failure(ExpenseError.NotMember)
 
@@ -165,7 +174,7 @@ class ExpenseRepository(
                     put("p_title", trimmedTitle)
                     put("p_amount", scaledAmount.toDouble())
                     put("participants", buildJsonArray {
-                        participantUserIds.forEach { add(it) }
+                        distinctParticipants.forEach { add(it) }
                     })
                 }
             ).decodeAs<String>()

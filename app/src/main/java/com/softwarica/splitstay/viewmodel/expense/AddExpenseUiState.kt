@@ -9,6 +9,7 @@ data class AddExpenseUiState(
     val isLoadingMembers: Boolean = true,
     val loadError: String? = null,
     val householdName: String = "",
+    val currentUserId: String? = null,
     val payerName: String = "You",
     val title: String = "",
     val amountText: String = "",
