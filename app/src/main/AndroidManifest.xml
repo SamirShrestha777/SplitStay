@@ -80,6 +80,14 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Expense History -->
+        <activity
+            android:name=".view.expense.ExpenseHistoryActivity"
+            android:exported="false"
+            android:label="Expense History"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Main Activity (router, opened internally; no deep-link filter) -->
         <activity
             android:name=".MainActivity"

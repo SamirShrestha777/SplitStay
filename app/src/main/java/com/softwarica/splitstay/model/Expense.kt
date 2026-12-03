@@ -25,3 +25,25 @@ data class ExpenseSplit(
     @SerialName("user_id") val userId: String = "",
     val share: Double = 0.0
 )
+
+/**
+ * Expense item enriched with the resolved payer display name for history display.
+ */
+data class ExpenseHistoryItem(
+    val id: String,
+    val householdId: String,
+    val paidBy: String,
+    val payerName: String,
+    val title: String,
+    val amount: Double,
+    val createdAt: String
+)
+
+/**
+ * Result of loading a single page of household expense history.
+ */
+data class ExpensePageResult(
+    val items: List<ExpenseHistoryItem>,
+    val hasMore: Boolean,
+    val nextOffset: Int
+)

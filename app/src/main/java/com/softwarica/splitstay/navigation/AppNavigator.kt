@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import com.softwarica.splitstay.MainActivity
 import com.softwarica.splitstay.view.expense.AddExpenseActivity
+import com.softwarica.splitstay.view.expense.ExpenseHistoryActivity
 import com.softwarica.splitstay.view.forgotpassword.ForgotPasswordActivity
 import com.softwarica.splitstay.view.household.CreateHouseholdActivity
 import com.softwarica.splitstay.view.household.EditHouseholdActivity
@@ -97,6 +98,22 @@ object AppNavigator {
         finishCurrent: Boolean = false
     ) {
         context.startActivity(addExpenseIntent(context, householdId))
+        finishIfNeeded(context, finishCurrent)
+    }
+
+    fun expenseHistoryIntent(
+        context: Context,
+        householdId: String
+    ): Intent = Intent(context, ExpenseHistoryActivity::class.java).apply {
+        putExtra("HOUSEHOLD_ID", householdId)
+    }
+
+    fun toExpenseHistory(
+        context: Context,
+        householdId: String,
+        finishCurrent: Boolean = false
+    ) {
+        context.startActivity(expenseHistoryIntent(context, householdId))
         finishIfNeeded(context, finishCurrent)
     }
 

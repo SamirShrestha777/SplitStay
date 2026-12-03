@@ -1,5 +1,8 @@
 package com.softwarica.splitstay.repository
 
+import com.softwarica.splitstay.model.Expense
+import com.softwarica.splitstay.model.ExpenseHistoryItem
+import com.softwarica.splitstay.model.ExpensePageResult
 import com.softwarica.splitstay.model.HouseholdDetails
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
@@ -7,10 +10,13 @@ import io.github.jan.supabase.exceptions.HttpRequestException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -29,7 +35,93 @@ class ExpenseRepository(
     private val householdRepository: HouseholdDetailsRepository = HouseholdDetailsRepository()
 ) {
 
+    /**
+     * Minimal row shape from `profiles` containing only id and display name.
+     */
+    @Serializable
+    private data class PayerProfileRow(
+        val id: String = "",
+        val name: String? = null
+    )
+
     fun currentUserId(): String? = client.auth.currentUserOrNull()?.id
+
+    /**
+     * Fetches one page of expenses for [householdId], newest first (`created_at` DESC, then `id` DESC),
+     * and resolves all distinct payer display names in a single `profiles` query selecting only `id, name`.
+     */
+    suspend fun getExpenseHistoryPage(
+        householdId: String,
+        offset: Int = 0,
+        pageSize: Int = DEFAULT_PAGE_SIZE
+    ): Result<ExpensePageResult> = withContext(Dispatchers.IO) {
+        try {
+            if (householdId.isBlank()) {
+                return@withContext Result.failure(ExpenseError.NotMember)
+            }
+            client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(ExpenseError.NotMember)
+
+            val safeOffset = offset.coerceAtLeast(0)
+            val safePageSize = pageSize.coerceIn(1, MAX_PAGE_SIZE)
+
+            // Fetch one extra row to determine whether more pages exist without a separate count query.
+            val rawRows = client.postgrest["expense"]
+                .select(
+                    columns = Columns.raw("id, household_id, paid_by, title, amount, created_at")
+                ) {
+                    filter { eq("household_id", householdId) }
+                    order(column = "created_at", order = Order.DESCENDING)
+                    order(column = "id", order = Order.DESCENDING)
+                    range(
+                        from = safeOffset.toLong(),
+                        to = (safeOffset + safePageSize).toLong()
+                    )
+                }
+                .decodeList<Expense>()
+
+            val hasMore = rawRows.size > safePageSize
+            val pageRows = if (hasMore) rawRows.take(safePageSize) else rawRows
+
+            val payerIds = pageRows.map { it.paidBy }.filter { it.isNotBlank() }.distinct()
+            val payerNamesById: Map<String, String> = if (payerIds.isEmpty()) {
+                emptyMap()
+            } else {
+                client.postgrest["profiles"]
+                    .select(columns = Columns.raw("id, name")) {
+                        filter { isIn("id", payerIds) }
+                    }
+                    .decodeList<PayerProfileRow>()
+                    .associate { profile ->
+                        profile.id to (profile.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown")
+                    }
+            }
+
+            val items = pageRows.map { row ->
+                ExpenseHistoryItem(
+                    id = row.id,
+                    householdId = row.householdId,
+                    paidBy = row.paidBy,
+                    payerName = payerNamesById[row.paidBy] ?: "Unknown",
+                    title = row.title.trim().ifEmpty { "Untitled expense" },
+                    amount = row.amount,
+                    createdAt = row.createdAt
+                )
+            }
+
+            Result.success(
+                ExpensePageResult(
+                    items = items,
+                    hasMore = hasMore,
+                    nextOffset = safeOffset + items.size
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
 
     /**
      * Loads household details (including member names) for the Add Expense screen.
@@ -115,6 +207,9 @@ class ExpenseRepository(
                 }.lowercase()
 
                 when {
+                    e.statusCode == 401 ||
+                    "401" in msg ||
+                    "jwt" in msg ||
                     "not_member" in msg ||
                     "permission" in msg ||
                     "policy" in msg ||
@@ -133,5 +228,10 @@ class ExpenseRepository(
 
             else -> ExpenseError.Unknown
         }
+    }
+
+    companion object {
+        const val DEFAULT_PAGE_SIZE = 30
+        private const val MAX_PAGE_SIZE = 50
     }
 }
