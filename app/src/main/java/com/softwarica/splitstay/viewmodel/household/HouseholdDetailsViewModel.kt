@@ -265,6 +265,72 @@ class HouseholdDetailsViewModel(
         _uiState.update { it.copy(transferAdminMessage = null) }
     }
 
+    // ── Leave household actions ───────────────────────────────────────────────
+
+    fun onLeaveClick() {
+        val state = _uiState.value
+        if (state.isLeaving || state.isTransferringAdmin || state.isRemoving || state.isDeleting) return
+        if (state.isAdmin) return
+        if (state.household == null) return
+
+        _uiState.update { it.copy(showLeaveDialog = true, leaveError = null) }
+    }
+
+    fun onDismissLeaveDialog() {
+        if (_uiState.value.isLeaving) return
+        _uiState.update { it.copy(showLeaveDialog = false, leaveError = null) }
+    }
+
+    fun onConfirmLeave() {
+        val state = _uiState.value
+        if (state.isLeaving) return
+        if (state.isAdmin) return
+        if (state.household == null) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLeaving = true, leaveError = null) }
+
+            repository.leaveHousehold(householdId).fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isLeaving = false,
+                            showLeaveDialog = false,
+                            leaveError = null,
+                            household = null,
+                            hasLeft = true
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isLeaving = false,
+                            leaveError = friendlyLeaveMessage(error)
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private fun friendlyLeaveMessage(error: Throwable): String {
+        return when (error) {
+            is HouseholdDetailsError.OwnerCannotLeave ->
+                "Transfer admin first."
+            is HouseholdDetailsError.NotSettled ->
+                "You still have unsettled dues."
+            is HouseholdDetailsError.NotMember ->
+                "You are not a member of this household."
+            is HouseholdDetailsError.NotAllowed ->
+                "Couldn't leave this household."
+            is HouseholdDetailsError.Network ->
+                "Couldn't leave. Check your connection and try again."
+            else ->
+                "Something went wrong. Try again."
+        }
+    }
+
     private fun friendlyTransferAdminMessage(error: Throwable): String {
         return when (error) {
             is HouseholdDetailsError.NotAllowed ->
