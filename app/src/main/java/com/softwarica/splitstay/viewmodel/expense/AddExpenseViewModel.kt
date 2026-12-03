@@ -51,6 +51,7 @@ class AddExpenseViewModel(
                             isLoadingMembers = false,
                             loadError = null,
                             householdName = details.name,
+                            currentUserId = currentUserId,
                             payerName = payerName,
                             members = details.members,
                             selectedParticipantIds = allMemberIds,
@@ -99,13 +100,30 @@ class AddExpenseViewModel(
         }
     }
 
+    fun onSelectAllParticipants() {
+        updateSelectedParticipants { current -> current.members.map { it.userId }.toSet() }
+    }
+
+    fun onClearParticipants() {
+        updateSelectedParticipants { emptySet() }
+    }
+
     fun onToggleParticipant(userId: String) {
-        _uiState.update { current ->
-            val updatedIds = if (userId in current.selectedParticipantIds) {
+        updateSelectedParticipants { current ->
+            if (userId in current.selectedParticipantIds) {
                 current.selectedParticipantIds - userId
             } else {
                 current.selectedParticipantIds + userId
             }
+        }
+    }
+
+    private inline fun updateSelectedParticipants(
+        transform: (AddExpenseUiState) -> Set<String>
+    ) {
+        _uiState.update { current ->
+            if (current.isSaving || current.isLoadingMembers) return@update current
+            val updatedIds = transform(current)
             current.copy(
                 selectedParticipantIds = updatedIds,
                 participantsError = null,
@@ -129,6 +147,7 @@ class AddExpenseViewModel(
         val orderedParticipants = state.members
             .map { it.userId }
             .filter { it in state.selectedParticipantIds }
+            .distinct()
         val participantsError = if (orderedParticipants.isEmpty()) {
             "Select at least 1 participant"
         } else {
@@ -222,7 +241,9 @@ class AddExpenseViewModel(
         selectedIds: Set<String>
     ): Map<String, String> {
         val parsed = validateAndParseAmount(amountText).value
-        val orderedSelected = members.filter { it.userId in selectedIds }
+        val orderedSelected = members
+            .filter { it.userId in selectedIds }
+            .distinctBy { it.userId }
 
         if (parsed == null || orderedSelected.isEmpty()) {
             return members.associate { member ->

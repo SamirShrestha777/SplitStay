@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,11 +49,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -91,6 +96,8 @@ fun AddExpenseRoute(
         onTitleChange = viewModel::onTitleChange,
         onAmountChange = viewModel::onAmountChange,
         onToggleParticipant = viewModel::onToggleParticipant,
+        onSelectAllParticipants = viewModel::onSelectAllParticipants,
+        onClearParticipants = viewModel::onClearParticipants,
         onSaveClick = viewModel::onSaveClick,
         onRetryClick = viewModel::retryLoad,
         onBackClick = onBackClick
@@ -105,6 +112,8 @@ fun AddExpenseScreen(
     onTitleChange: (String) -> Unit = {},
     onAmountChange: (String) -> Unit = {},
     onToggleParticipant: (String) -> Unit = {},
+    onSelectAllParticipants: () -> Unit = {},
+    onClearParticipants: () -> Unit = {},
     onSaveClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
@@ -371,23 +380,69 @@ fun AddExpenseScreen(
                     Spacer(modifier = Modifier.height(24.dp))
 
                     // ── Split between header ────────────────────────────────────
+                    val allSelected = uiState.members.isNotEmpty() &&
+                        uiState.selectedParticipantIds.size == uiState.members.size
+                    val noneSelected = uiState.selectedParticipantIds.isEmpty()
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "SPLIT BETWEEN",
-                            color = ExpensePrimaryGreen,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.sp
-                        )
-                        Text(
-                            text = "${uiState.selectedParticipantIds.size} selected · Equal split",
-                            color = ExpenseSubtitleGray,
-                            fontSize = 12.sp
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "SPLIT BETWEEN",
+                                color = ExpensePrimaryGreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "${uiState.selectedParticipantIds.size} selected · Equal split",
+                                color = ExpenseSubtitleGray,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            TextButton(
+                                onClick = onSelectAllParticipants,
+                                enabled = !uiState.isSaving && !allSelected,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Select all",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (!uiState.isSaving && !allSelected) {
+                                        ExpensePrimaryGreen
+                                    } else {
+                                        ExpenseSubtitleGray.copy(alpha = 0.5f)
+                                    }
+                                )
+                            }
+
+                            TextButton(
+                                onClick = onClearParticipants,
+                                enabled = !uiState.isSaving && !noneSelected,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (!uiState.isSaving && !noneSelected) {
+                                        ExpensePrimaryGreen
+                                    } else {
+                                        ExpenseSubtitleGray.copy(alpha = 0.5f)
+                                    }
+                                )
+                            }
+                        }
                     }
 
                     if (uiState.participantsError != null) {
@@ -404,9 +459,12 @@ fun AddExpenseScreen(
                     // ── Participant checklist + live share preview ──────────────
                     uiState.members.forEach { member ->
                         val isSelected = member.userId in uiState.selectedParticipantIds
+                        val isCurrentUser =
+                            uiState.currentUserId != null && member.userId == uiState.currentUserId
                         val shareLabel = uiState.participantShares[member.userId] ?: "NPR 0.00"
                         ParticipantShareRow(
                             member = member,
+                            isCurrentUser = isCurrentUser,
                             isSelected = isSelected,
                             shareLabel = shareLabel,
                             enabled = !uiState.isSaving,
@@ -497,6 +555,7 @@ fun AddExpenseScreen(
 @Composable
 private fun ParticipantShareRow(
     member: HouseholdMember,
+    isCurrentUser: Boolean,
     isSelected: Boolean,
     shareLabel: String,
     enabled: Boolean,
@@ -527,13 +586,33 @@ private fun ParticipantShareRow(
             )
         )
 
+        val baseName = member.name.ifBlank { "Unknown" }
         Text(
-            text = member.name.ifBlank { "Unknown" },
-            color = ExpenseTitleColor,
+            text = buildAnnotatedString {
+                withStyle(
+                    SpanStyle(
+                        color = ExpenseTitleColor,
+                        fontWeight = FontWeight.Medium
+                    )
+                ) {
+                    append(baseName)
+                }
+                if (isCurrentUser) {
+                    withStyle(
+                        SpanStyle(
+                            color = ExpenseSubtitleGray,
+                            fontWeight = FontWeight.Normal
+                        )
+                    ) {
+                        append(" (You)")
+                    }
+                }
+            },
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
+
+        Spacer(modifier = Modifier.width(8.dp))
 
         Text(
             text = shareLabel,
