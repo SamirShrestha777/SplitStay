@@ -28,38 +28,47 @@ class HouseholdDetailsRepository {
     private val client get() = SupabaseClientProvider.client
 
     /**
-     * Row shape returned by the `households` table with an embedded `household_members` join.
+     * Row shape returned by the `household` table.
      */
     @Serializable
     private data class HouseholdRow(
         val id: String = "",
         val name: String = "",
-        val address: String = "",
-        @SerialName("admin_id") val adminId: String = "",
-        @SerialName("created_at") val createdAt: String = "",
-        @SerialName("household_members") val members: List<MemberRow> = emptyList()
-    )
-
-    @Serializable
-    private data class MemberRow(
-        val id: String = "",
-        @SerialName("household_id") val householdId: String = "",
-        @SerialName("user_id") val userId: String = "",
-        val role: String = "member",
-        val name: String = ""
+        @SerialName("invite_code") val inviteCode: String = "",
+        @SerialName("created_by") val createdBy: String = "",
+        @SerialName("created_at") val createdAt: String = ""
     )
 
     /**
-     * Fetches a household and its members.
+     * Row shape returned by the `household_member` table (composite PK: household_id, user_id).
+     */
+    @Serializable
+    private data class MemberRow(
+        @SerialName("household_id") val householdId: String = "",
+        @SerialName("user_id") val userId: String = "",
+        val role: String = "member",
+        @SerialName("joined_at") val joinedAt: String = ""
+    )
+
+    /**
+     * Minimal row shape returned by the `profiles` table for member display names.
+     */
+    @Serializable
+    private data class ProfileRow(
+        val id: String = "",
+        val name: String? = null
+    )
+
+    /**
+     * Fetches a household, its members, and their profile display names.
      */
     suspend fun getHouseholdDetails(householdId: String): Result<HouseholdDetails> =
         withContext(Dispatchers.IO) {
             try {
-                val row = client.postgrest["households"]
+
+                val householdRow = client.postgrest["household"]
                     .select(
-                        columns = Columns.raw(
-                            "id, name, address, admin_id, created_at, household_members(id, household_id, user_id, role, name)"
-                        )
+                        columns = Columns.raw("id, name, invite_code, created_by, created_at")
                     ) {
                         filter { eq("id", householdId) }
                         limit(1)
@@ -67,19 +76,41 @@ class HouseholdDetailsRepository {
                     .decodeSingleOrNull<HouseholdRow>()
                     ?: return@withContext Result.failure(HouseholdDetailsError.NotFound)
 
+                val memberRows = client.postgrest["household_member"]
+                    .select(
+                        columns = Columns.raw("household_id, user_id, role, joined_at")
+                    ) {
+                        filter { eq("household_id", householdId) }
+                    }
+                    .decodeList<MemberRow>()
+
+                val userIds = memberRows.map { it.userId }.filter { it.isNotBlank() }.distinct()
+                val namesByUserId: Map<String, String> = if (userIds.isEmpty()) {
+                    emptyMap()
+                } else {
+                    client.postgrest["profiles"]
+                        .select(columns = Columns.raw("id, name")) {
+                            filter { isIn("id", userIds) }
+                        }
+                        .decodeList<ProfileRow>()
+                        .associate { profile ->
+                            profile.id to (profile.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown")
+                        }
+                }
+
                 val details = HouseholdDetails(
-                    id = row.id,
-                    name = row.name,
-                    address = row.address,
-                    adminId = row.adminId,
-                    createdAt = row.createdAt,
-                    members = row.members.map { m ->
+                    id = householdRow.id,
+                    name = householdRow.name,
+                    inviteCode = householdRow.inviteCode,
+                    createdBy = householdRow.createdBy,
+                    createdAt = householdRow.createdAt,
+                    members = memberRows.map { m ->
                         HouseholdMember(
-                            id = m.id,
                             householdId = m.householdId,
                             userId = m.userId,
                             role = m.role,
-                            name = m.name
+                            joinedAt = m.joinedAt,
+                            name = namesByUserId[m.userId] ?: "Unknown"
                         )
                     }
                 )
@@ -92,35 +123,36 @@ class HouseholdDetailsRepository {
         }
 
     /**
-     * Updates the household's editable fields. Only the admin should call this;
+     * Updates the household's name. Only the creator/owner should call this;
      * RLS on the server enforces it too.
      */
     suspend fun updateHouseholdDetails(
         householdId: String,
-        name: String,
-        address: String
+        name: String
     ): Result<HouseholdDetails> = withContext(Dispatchers.IO) {
         try {
-            // Verify the current user is the admin
-            val currentUserId = client.auth.currentUserOrNull()?.id
+            client.auth.currentUserOrNull()?.id
                 ?: return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
 
-            val updatedRow = client.postgrest["households"].update(
+            val trimmedName = name.trim()
+
+            val updatedRows = client.postgrest["household"].update(
                 {
-                    set("name", name)
-                    set("address", address)
+                    set("name", trimmedName)
                 }
             ) {
                 select(columns = Columns.raw("id"))
                 filter {
                     eq("id", householdId)
-                    eq("admin_id", currentUserId)
                 }
-            }.decodeSingleOrNull<HouseholdRow>()
-                ?: return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+            }.decodeList<IdOnly>()
+
+            if (updatedRows.size != 1) {
+                return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+            }
 
             // Re-fetch to return the updated details including members
-            getHouseholdDetails(updatedRow.id)
+            getHouseholdDetails(updatedRows.first().id)
                 .getOrElse { return@withContext Result.failure(it) }
                 .let { Result.success(it) }
         } catch (e: CancellationException) {
@@ -136,7 +168,7 @@ class HouseholdDetailsRepository {
     fun currentUserId(): String? = client.auth.currentUserOrNull()?.id
 
     /**
-     * Deletes a household (admin only). After deletion, verifies the row is gone
+     * Deletes a household (owner only). Verifies that a row was actually deleted
      * so that an RLS silent no-op is detected.
      */
     suspend fun deleteHousehold(householdId: String): Result<Unit> =
@@ -145,16 +177,17 @@ class HouseholdDetailsRepository {
                 val currentUserId = client.auth.currentUserOrNull()?.id
                     ?: return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
 
-                // Delete the household row (RLS should enforce admin_id = auth.uid())
-                client.postgrest["households"].delete {
+                // Delete the household row (RLS also enforces created_by = auth.uid())
+                val deletedRows = client.postgrest["household"].delete {
+                    select(columns = Columns.raw("id"))
                     filter {
                         eq("id", householdId)
-                        eq("admin_id", currentUserId)
+                        eq("created_by", currentUserId)
                     }
-                }
+                }.decodeList<IdOnly>()
 
-                // Verify the row was actually deleted (RLS can silently delete 0 rows)
-                val stillExists = client.postgrest["households"]
+                // Verify a row was actually deleted (RLS can silently delete 0 rows)
+                val stillExists = client.postgrest["household"]
                     .select(columns = Columns.raw("id")) {
                         filter { eq("id", householdId) }
                         limit(1)
@@ -163,6 +196,10 @@ class HouseholdDetailsRepository {
 
                 if (stillExists != null) {
                     return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+                }
+
+                if (deletedRows.isEmpty()) {
+                    return@withContext Result.failure(HouseholdDetailsError.NotFound)
                 }
 
                 Result.success(Unit)

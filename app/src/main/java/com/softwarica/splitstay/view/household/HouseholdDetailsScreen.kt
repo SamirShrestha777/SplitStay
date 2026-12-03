@@ -1,5 +1,8 @@
 package com.softwarica.splitstay.view.household
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,11 +42,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,7 @@ import com.softwarica.splitstay.model.HouseholdDetails
 import com.softwarica.splitstay.model.HouseholdMember
 import com.softwarica.splitstay.viewmodel.household.HouseholdDetailsUiState
 import com.softwarica.splitstay.viewmodel.household.HouseholdDetailsViewModel
+import kotlinx.coroutines.launch
 
 // ── Route (stateful wrapper) ───────────────────────────────────────────────────
 
@@ -131,6 +138,8 @@ fun HouseholdDetailsScreen(
     onRemovedMessageShown: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(uiState.removedMessage) {
         val message = uiState.removedMessage
@@ -277,7 +286,15 @@ fun HouseholdDetailsScreen(
                     household = uiState.household,
                     isAdmin = uiState.isAdmin,
                     onDeleteClick = onDeleteClick,
-                    onRemoveMemberClick = onRemoveMemberClick
+                    onRemoveMemberClick = onRemoveMemberClick,
+                    onCopyInviteCode = { code ->
+                        val clipboard =
+                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Invite code", code))
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Invite code copied")
+                        }
+                    }
                 )
             }
         }
@@ -307,7 +324,8 @@ private fun HouseholdDetailsContent(
     household: HouseholdDetails,
     isAdmin: Boolean,
     onDeleteClick: () -> Unit = {},
-    onRemoveMemberClick: (HouseholdMember) -> Unit = {}
+    onRemoveMemberClick: (HouseholdMember) -> Unit = {},
+    onCopyInviteCode: (String) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -352,20 +370,11 @@ private fun HouseholdDetailsContent(
                 fontWeight = FontWeight.Bold
             )
 
-            if (household.address.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = household.address,
-                    color = SubtitleGray,
-                    fontSize = 14.sp
-                )
-            }
-
             Spacer(modifier = Modifier.height(16.dp))
 
             val adminName = household.members
                 .firstOrNull {
-                    it.userId == household.adminId || it.role.equals("admin", ignoreCase = true)
+                    it.userId == household.createdBy || it.role.equals("owner", ignoreCase = true)
                 }
                 ?.name
                 ?.takeIf { it.isNotBlank() }
@@ -395,6 +404,45 @@ private fun HouseholdDetailsContent(
                     fontSize = 13.sp
                 )
             }
+
+            if (household.inviteCode.isNotBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PrimaryGreen.copy(alpha = 0.08f))
+                        .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Invite code",
+                            color = SubtitleGray,
+                            fontSize = 11.sp
+                        )
+                        Text(
+                            text = household.inviteCode,
+                            color = PrimaryGreen,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.5.sp
+                        )
+                    }
+                    IconButton(
+                        onClick = { onCopyInviteCode(household.inviteCode) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Copy invite code",
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -411,8 +459,8 @@ private fun HouseholdDetailsContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         household.members.forEach { member ->
-            val isMemberAdmin = member.role.equals("admin", ignoreCase = true) ||
-                member.userId == household.adminId
+            val isMemberAdmin = member.role.equals("owner", ignoreCase = true) ||
+                member.userId == household.createdBy
             val canRemove = isAdmin && !isMemberAdmin
             MemberRow(
                 member = member,
