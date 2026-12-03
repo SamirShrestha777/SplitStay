@@ -29,5 +29,11 @@ data class HouseholdDetailsUiState(
     val memberToMakeAdmin: HouseholdMember? = null,
     val isTransferringAdmin: Boolean = false,
     val transferAdminError: String? = null,
-    val transferAdminMessage: String? = null
+    val transferAdminMessage: String? = null,
+
+    // ── Leave household state ───────────────────────────────────────────────
+    val showLeaveDialog: Boolean = false,
+    val isLeaving: Boolean = false,
+    val leaveError: String? = null,
+    val hasLeft: Boolean = false
 )

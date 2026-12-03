@@ -299,3 +299,53 @@ private fun TransferAdminDialogErrorPreview() {
         onDismiss = {}
     )
 }
+
+// ── Leave Household previews ───────────────────────────────────────────────────
+
+@Preview(showBackground = true)
+@Composable
+private fun LeaveHouseholdDialogPreview() {
+    LeaveHouseholdDialog(
+        householdName = "Roommates KTM",
+        isLeaving = false,
+        leaveError = null,
+        onConfirmLeave = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LeaveHouseholdDialogLeavingPreview() {
+    LeaveHouseholdDialog(
+        householdName = "Roommates KTM",
+        isLeaving = true,
+        leaveError = null,
+        onConfirmLeave = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LeaveHouseholdDialogUnsettledErrorPreview() {
+    LeaveHouseholdDialog(
+        householdName = "Roommates KTM",
+        isLeaving = false,
+        leaveError = "You still have unsettled dues.",
+        onConfirmLeave = {},
+        onDismiss = {}
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LeaveHouseholdDialogOwnerErrorPreview() {
+    LeaveHouseholdDialog(
+        householdName = "Roommates KTM",
+        isLeaving = false,
+        leaveError = "Transfer admin first.",
+        onConfirmLeave = {},
+        onDismiss = {}
+    )
+}

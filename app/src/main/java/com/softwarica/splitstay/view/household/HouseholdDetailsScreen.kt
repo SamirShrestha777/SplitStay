@@ -73,7 +73,8 @@ fun HouseholdDetailsRoute(
     householdId: String,
     onBackClick: () -> Unit = {},
     onEditClick: (String) -> Unit = {},
-    onHouseholdDeleted: () -> Unit = {}
+    onHouseholdDeleted: () -> Unit = {},
+    onHouseholdLeft: () -> Unit = {}
 ) {
     val viewModel: HouseholdDetailsViewModel = viewModel(
         factory = HouseholdDetailsViewModel.Factory(householdId)
@@ -85,6 +86,13 @@ fun HouseholdDetailsRoute(
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) {
             onHouseholdDeleted()
+        }
+    }
+
+    // Navigate to home when member leaves the household
+    LaunchedEffect(uiState.hasLeft) {
+        if (uiState.hasLeft) {
+            onHouseholdLeft()
         }
     }
 
@@ -123,7 +131,10 @@ fun HouseholdDetailsRoute(
         onMakeAdminClick = viewModel::onMakeAdminClick,
         onConfirmTransferAdmin = viewModel::onConfirmTransferAdmin,
         onDismissTransferAdminDialog = viewModel::onDismissTransferAdminDialog,
-        onTransferAdminMessageShown = viewModel::onTransferAdminMessageShown
+        onTransferAdminMessageShown = viewModel::onTransferAdminMessageShown,
+        onLeaveClick = viewModel::onLeaveClick,
+        onConfirmLeave = viewModel::onConfirmLeave,
+        onDismissLeaveDialog = viewModel::onDismissLeaveDialog
     )
 }
 
@@ -146,7 +157,10 @@ fun HouseholdDetailsScreen(
     onMakeAdminClick: (HouseholdMember) -> Unit = {},
     onConfirmTransferAdmin: () -> Unit = {},
     onDismissTransferAdminDialog: () -> Unit = {},
-    onTransferAdminMessageShown: () -> Unit = {}
+    onTransferAdminMessageShown: () -> Unit = {},
+    onLeaveClick: () -> Unit = {},
+    onConfirmLeave: () -> Unit = {},
+    onDismissLeaveDialog: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -202,6 +216,17 @@ fun HouseholdDetailsScreen(
             transferError = uiState.transferAdminError,
             onConfirmTransfer = onConfirmTransferAdmin,
             onDismiss = onDismissTransferAdminDialog
+        )
+    }
+
+    // ── Leave household confirmation dialog ──────────────────────────────────
+    if (uiState.showLeaveDialog && uiState.household != null) {
+        LeaveHouseholdDialog(
+            householdName = uiState.household.name,
+            isLeaving = uiState.isLeaving,
+            leaveError = uiState.leaveError,
+            onConfirmLeave = onConfirmLeave,
+            onDismiss = onDismissLeaveDialog
         )
     }
 
@@ -299,6 +324,10 @@ fun HouseholdDetailsScreen(
                 }
             }
 
+            uiState.hasLeft || uiState.isDeleted -> {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+
             uiState.household == null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -317,6 +346,7 @@ fun HouseholdDetailsScreen(
                     household = uiState.household,
                     isAdmin = uiState.isAdmin,
                     onDeleteClick = onDeleteClick,
+                    onLeaveClick = onLeaveClick,
                     onRemoveMemberClick = onRemoveMemberClick,
                     onMakeAdminClick = onMakeAdminClick,
                     onCopyInviteCode = { code ->
@@ -356,6 +386,7 @@ private fun HouseholdDetailsContent(
     household: HouseholdDetails,
     isAdmin: Boolean,
     onDeleteClick: () -> Unit = {},
+    onLeaveClick: () -> Unit = {},
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
     onMakeAdminClick: (HouseholdMember) -> Unit = {},
     onCopyInviteCode: (String) -> Unit = {}
@@ -517,7 +548,7 @@ private fun HouseholdDetailsContent(
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        // ── Danger zone (admin only) ─────────────────────────────────────────
+        // ── Danger zone (owner deletes; non-owner member leaves) ──────────────
         if (isAdmin) {
             Text(
                 text = "DANGER ZONE",
@@ -539,6 +570,24 @@ private fun HouseholdDetailsContent(
             ) {
                 Text(
                     text = "Delete household",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ErrorRed
+                )
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        } else {
+            OutlinedButton(
+                onClick = onLeaveClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, ErrorRed)
+            ) {
+                Text(
+                    text = "Leave household",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = ErrorRed

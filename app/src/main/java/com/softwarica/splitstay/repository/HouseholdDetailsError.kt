@@ -18,6 +18,15 @@ sealed class HouseholdDetailsError : Exception() {
     /** The target user is the same as the current admin. */
     data object SameUser : HouseholdDetailsError()
 
+    /** The household owner must transfer admin before leaving. */
+    data object OwnerCannotLeave : HouseholdDetailsError()
+
+    /** The current user is not a member of this household. */
+    data object NotMember : HouseholdDetailsError()
+
+    /** The current auth session is expired or invalid. */
+    data object SessionInvalid : HouseholdDetailsError()
+
     /** Device is offline or the request timed out. */
     data object Network : HouseholdDetailsError()
 

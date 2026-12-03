@@ -8,6 +8,7 @@ import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,41 @@ class HouseholdDetailsRepository {
         val id: String = "",
         val name: String? = null
     )
+
+    /**
+     * Minimal row shape for querying the user's most recent household membership.
+     */
+    @Serializable
+    private data class RecentMembershipRow(
+        @SerialName("household_id") val householdId: String = "",
+        @SerialName("joined_at") val joinedAt: String = ""
+    )
+
+    /**
+     * Returns the most recently joined household ID for [userId], or null if they belong to none.
+     */
+    suspend fun getMostRecentHouseholdId(userId: String): Result<String?> =
+        withContext(Dispatchers.IO) {
+            try {
+                if (userId.isBlank()) {
+                    return@withContext Result.failure(HouseholdDetailsError.SessionInvalid)
+                }
+
+                val row = client.postgrest["household_member"]
+                    .select(columns = Columns.raw("household_id, joined_at")) {
+                        filter { eq("user_id", userId) }
+                        order(column = "joined_at", order = Order.DESCENDING)
+                        limit(1)
+                    }
+                    .decodeSingleOrNull<RecentMembershipRow>()
+
+                Result.success(row?.householdId?.takeIf { it.isNotBlank() })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(mapError(e))
+            }
+        }
 
     /**
      * Fetches a household, its members, and their profile display names.
@@ -280,6 +316,46 @@ class HouseholdDetailsRepository {
     }
 
     /**
+     * Leaves a settled household via the `leave_household` RPC (non-owner members only),
+     * then verifies that the caller's `household_member` row was removed.
+     */
+    suspend fun leaveHousehold(householdId: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val currentUserId = client.auth.currentUserOrNull()?.id
+                    ?: return@withContext Result.failure(HouseholdDetailsError.NotMember)
+
+                client.postgrest.rpc(
+                    function = "leave_household",
+                    parameters = buildJsonObject {
+                        put("hid", householdId)
+                    }
+                )
+
+                // Verify that the caller's membership row is actually gone
+                val stillMember = client.postgrest["household_member"]
+                    .select(columns = Columns.raw("user_id")) {
+                        filter {
+                            eq("household_id", householdId)
+                            eq("user_id", currentUserId)
+                        }
+                        limit(1)
+                    }
+                    .decodeSingleOrNull<UserIdOnly>()
+
+                if (stillMember != null) {
+                    return@withContext Result.failure(HouseholdDetailsError.NotAllowed)
+                }
+
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(mapError(e))
+            }
+        }
+
+    /**
      * Minimal row shape used only for existence checks.
      */
     @Serializable
@@ -290,6 +366,12 @@ class HouseholdDetailsRepository {
      */
     @Serializable
     private data class CreatedByOnly(@SerialName("created_by") val createdBy: String = "")
+
+    /**
+     * Minimal row shape used to verify membership removal on `household_member`.
+     */
+    @Serializable
+    private data class UserIdOnly(@SerialName("user_id") val userId: String = "")
 
     // ── Error mapping ──────────────────────────────────────────────────────────
 
@@ -318,6 +400,15 @@ class HouseholdDetailsRepository {
                 }.lowercase()
 
                 when {
+                    e.statusCode == 401 ||
+                    "jwt" in msg ||
+                    "session_not_found" in msg ||
+                    "invalid refresh token" in msg -> HouseholdDetailsError.SessionInvalid
+
+                    "owner_cannot_leave" in msg -> HouseholdDetailsError.OwnerCannotLeave
+
+                    "not_member" in msg -> HouseholdDetailsError.NotMember
+
                     "same_user" in msg -> HouseholdDetailsError.SameUser
 
                     "member_not_settled" in msg ||

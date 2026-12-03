@@ -29,6 +29,9 @@ class HouseholdDetailsActivity : ComponentActivity() {
                     },
                     onHouseholdDeleted = {
                         AppNavigator.toHome(this)
+                    },
+                    onHouseholdLeft = {
+                        AppNavigator.toHome(this)
                     }
                 )
             }
