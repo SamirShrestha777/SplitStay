@@ -77,13 +77,14 @@ class ExpenseHistoryViewModel(
                 onSuccess = { page ->
                     if (requestGen != generation) return@fold
                     nextOffset = page.nextOffset
+                    val currentUserId = repository.currentUserId()
                     _uiState.update { current ->
                         current.copy(
                             isLoading = false,
                             isRefreshing = false,
                             isLoadingMore = false,
                             hasMore = page.hasMore,
-                            expenses = page.items.map(::toRowUi),
+                            expenses = page.items.map { toRowUi(it, currentUserId) },
                             errorMessage = null,
                             loadMoreError = null
                         )
@@ -132,6 +133,14 @@ class ExpenseHistoryViewModel(
     }
 
     /**
+     * Called when EditExpenseActivity returns with RESULT_OK.
+     */
+    fun onExpenseUpdated() {
+        _uiState.update { it.copy(snackbarMessage = "Expense updated") }
+        reload(showFullScreenLoadingIfEmpty = true)
+    }
+
+    /**
      * Loads the next page when the user scrolls near the bottom of the list.
      */
     fun loadMore() {
@@ -170,7 +179,8 @@ class ExpenseHistoryViewModel(
                 onSuccess = { page ->
                     if (requestGen != generation) return@fold
                     nextOffset = page.nextOffset
-                    val newRows = page.items.map(::toRowUi)
+                    val currentUserId = repository.currentUserId()
+                    val newRows = page.items.map { toRowUi(it, currentUserId) }
                     _uiState.update { current ->
                         current.copy(
                             isLoadingMore = false,
@@ -193,13 +203,17 @@ class ExpenseHistoryViewModel(
         }
     }
 
-    private fun toRowUi(item: ExpenseHistoryItem): ExpenseHistoryRowUi {
+    private fun toRowUi(
+        item: ExpenseHistoryItem,
+        currentUserId: String?
+    ): ExpenseHistoryRowUi {
         return ExpenseHistoryRowUi(
             id = item.id,
             title = item.title,
             formattedAmount = formatAmountNpr(item.amount),
             payerName = item.payerName.ifBlank { "Unknown" },
-            formattedDateTime = formatTimestamp(item.createdAt)
+            formattedDateTime = formatTimestamp(item.createdAt),
+            canEdit = !currentUserId.isNullOrBlank() && item.paidBy == currentUserId
         )
     }
 
