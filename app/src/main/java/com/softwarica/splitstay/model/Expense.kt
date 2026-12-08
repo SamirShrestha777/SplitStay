@@ -13,7 +13,8 @@ data class Expense(
     @SerialName("paid_by") val paidBy: String = "",
     val title: String = "",
     val amount: Double = 0.0,
-    @SerialName("created_at") val createdAt: String = ""
+    @SerialName("created_at") val createdAt: String = "",
+    val version: Int = 1
 )
 
 /**
@@ -46,4 +47,14 @@ data class ExpensePageResult(
     val items: List<ExpenseHistoryItem>,
     val hasMore: Boolean,
     val nextOffset: Int
+)
+
+/**
+ * Expense header, selected split participants, and household members needed to edit an expense.
+ */
+data class ExpenseForEdit(
+    val expense: Expense,
+    val participantUserIds: List<String>,
+    val members: List<HouseholdMember>,
+    val householdName: String = ""
 )

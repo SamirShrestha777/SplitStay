@@ -8,7 +8,8 @@ data class ExpenseHistoryRowUi(
     val title: String,
     val formattedAmount: String,
     val payerName: String,
-    val formattedDateTime: String
+    val formattedDateTime: String,
+    val canEdit: Boolean = false
 )
 
 /**

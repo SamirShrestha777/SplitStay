@@ -1,0 +1,349 @@
+package com.softwarica.splitstay.viewmodel.expense
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.softwarica.splitstay.repository.ExpenseError
+import com.softwarica.splitstay.repository.ExpenseRepository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+/**
+ * ViewModel for the Edit Expense screen (US-022).
+ */
+class EditExpenseViewModel(
+    private val householdId: String,
+    private val expenseId: String,
+    private val repository: ExpenseRepository = ExpenseRepository()
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(EditExpenseUiState())
+    val uiState: StateFlow<EditExpenseUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
+
+    init {
+        loadExpense(isConflictReload = false)
+    }
+
+    fun retryLoad() {
+        loadExpense(isConflictReload = false)
+    }
+
+    /**
+     * Reloads the latest expense snapshot and `version` from Supabase after a stale-edit conflict.
+     */
+    fun reload() {
+        loadExpense(isConflictReload = true)
+    }
+
+    private fun loadExpense(isConflictReload: Boolean) {
+        val currentState = _uiState.value
+        if (currentState.isSaving) return
+        if (isConflictReload && currentState.isReloading) return
+
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update { state ->
+                if (isConflictReload) {
+                    state.copy(
+                        isReloading = true,
+                        submitError = null
+                    )
+                } else {
+                    state.copy(
+                        isLoading = true,
+                        isReloading = false,
+                        loadError = null,
+                        submitError = null,
+                        isStaleConflict = false
+                    )
+                }
+            }
+
+            repository.getExpenseForEdit(
+                householdId = householdId,
+                expenseId = expenseId
+            ).fold(
+                onSuccess = { data ->
+                    val currentUserId = repository.currentUserId()
+                    val payerMember = data.members.firstOrNull { it.userId == data.expense.paidBy }
+                    val payerBaseName = payerMember?.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown"
+                    val payerName = if (currentUserId != null && data.expense.paidBy == currentUserId) {
+                        "$payerBaseName (You)"
+                    } else {
+                        payerBaseName
+                    }
+
+                    val amountText = formatEditableAmount(data.expense.amount)
+                    val activeMemberIds = data.members.map { it.userId }.toSet()
+                    val selectedIds = data.participantUserIds.filter { it in activeMemberIds }.toSet()
+
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            isReloading = false,
+                            loadError = null,
+                            householdName = data.householdName,
+                            currentUserId = currentUserId,
+                            payerName = payerName,
+                            expectedVersion = data.expense.version,
+                            title = data.expense.title,
+                            amountText = amountText,
+                            members = data.members,
+                            selectedParticipantIds = selectedIds,
+                            participantShares = computeExpenseSharePreview(
+                                amountText = amountText,
+                                members = data.members,
+                                selectedIds = selectedIds
+                            ),
+                            titleError = null,
+                            amountError = null,
+                            participantsError = null,
+                            submitError = null,
+                            isStaleConflict = false
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { state ->
+                        if (!isConflictReload) {
+                            state.copy(
+                                isLoading = false,
+                                isReloading = false,
+                                loadError = friendlyLoadMessage(error)
+                            )
+                        } else if (error is ExpenseError.NotMember ||
+                            error is ExpenseError.NotPayer ||
+                            error is ExpenseError.NotFound
+                        ) {
+                            state.copy(
+                                isLoading = false,
+                                isReloading = false,
+                                isStaleConflict = false,
+                                submitError = null,
+                                loadError = friendlyLoadMessage(error)
+                            )
+                        } else {
+                            state.copy(
+                                isReloading = false,
+                                submitError = "Couldn't reload the latest expense. Check your connection and try again."
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    fun onTitleChange(title: String) {
+        _uiState.update { current ->
+            if (current.isSaving || current.isLoading || current.isReloading) return@update current
+            current.copy(
+                title = title,
+                titleError = null,
+                submitError = if (current.isStaleConflict) current.submitError else null
+            )
+        }
+    }
+
+    fun onAmountChange(amountText: String) {
+        _uiState.update { current ->
+            if (current.isSaving || current.isLoading || current.isReloading) return@update current
+            current.copy(
+                amountText = amountText,
+                amountError = null,
+                submitError = if (current.isStaleConflict) current.submitError else null,
+                participantShares = computeExpenseSharePreview(
+                    amountText = amountText,
+                    members = current.members,
+                    selectedIds = current.selectedParticipantIds
+                )
+            )
+        }
+    }
+
+    fun onSelectAllParticipants() {
+        updateSelectedParticipants { current -> current.members.map { it.userId }.toSet() }
+    }
+
+    fun onClearParticipants() {
+        updateSelectedParticipants { emptySet() }
+    }
+
+    fun onToggleParticipant(userId: String) {
+        updateSelectedParticipants { current ->
+            if (userId in current.selectedParticipantIds) {
+                current.selectedParticipantIds - userId
+            } else {
+                current.selectedParticipantIds + userId
+            }
+        }
+    }
+
+    private inline fun updateSelectedParticipants(
+        transform: (EditExpenseUiState) -> Set<String>
+    ) {
+        _uiState.update { current ->
+            if (current.isSaving || current.isLoading || current.isReloading) return@update current
+            val updatedIds = transform(current)
+            current.copy(
+                selectedParticipantIds = updatedIds,
+                participantsError = null,
+                submitError = if (current.isStaleConflict) current.submitError else null,
+                participantShares = computeExpenseSharePreview(
+                    amountText = current.amountText,
+                    members = current.members,
+                    selectedIds = updatedIds
+                )
+            )
+        }
+    }
+
+    fun onSaveClick() {
+        val state = _uiState.value
+        if (state.isSaving || state.isLoading || state.isReloading || state.isStaleConflict) return
+
+        val titleError = validateExpenseTitle(state.title)
+        val amountResult = validateAndParseExpenseAmount(state.amountText)
+        val amountError = amountResult.error
+        val orderedParticipants = state.members
+            .map { it.userId }
+            .filter { it in state.selectedParticipantIds }
+            .distinct()
+        val participantsError = if (orderedParticipants.isEmpty()) {
+            "Select at least 1 participant"
+        } else {
+            null
+        }
+
+        if (titleError != null || amountError != null || participantsError != null) {
+            _uiState.update {
+                it.copy(
+                    titleError = titleError,
+                    amountError = amountError,
+                    participantsError = participantsError,
+                    submitError = null
+                )
+            }
+            return
+        }
+
+        val parsedAmount = amountResult.value ?: return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSaving = true,
+                    submitError = null,
+                    isStaleConflict = false
+                )
+            }
+
+            repository.editExpense(
+                householdId = householdId,
+                expenseId = expenseId,
+                title = state.title.trim(),
+                amount = parsedAmount,
+                participantUserIds = orderedParticipants,
+                expectedVersion = state.expectedVersion
+            ).fold(
+                onSuccess = { newVersion ->
+                    _uiState.update {
+                        it.copy(
+                            expectedVersion = newVersion,
+                            isSaving = false,
+                            isStaleConflict = false,
+                            submitError = null,
+                            isSaved = true
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        if (error is ExpenseError.StaleEdit) {
+                            it.copy(
+                                isSaving = false,
+                                isStaleConflict = true,
+                                submitError = STALE_CONFLICT_MESSAGE
+                            )
+                        } else {
+                            it.copy(
+                                isSaving = false,
+                                isStaleConflict = false,
+                                submitError = friendlySubmitMessage(error)
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    private fun formatEditableAmount(amount: Double): String {
+        if (amount.isNaN() || amount.isInfinite() || amount <= 0.0) return ""
+        return BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP).toPlainString()
+    }
+
+    private fun friendlyLoadMessage(error: Throwable): String {
+        return when (error) {
+            is ExpenseError.NotMember ->
+                "You are not an active member of this household."
+            is ExpenseError.NotPayer ->
+                "Only the member who paid for this expense can edit it."
+            is ExpenseError.NotFound ->
+                "This expense could not be found."
+            is ExpenseError.Network ->
+                "Couldn't load expense. Check your connection and try again."
+            else ->
+                "Something went wrong. Try again."
+        }
+    }
+
+    private fun friendlySubmitMessage(error: Throwable): String {
+        return when (error) {
+            is ExpenseError.StaleEdit ->
+                STALE_CONFLICT_MESSAGE
+            is ExpenseError.NotMember ->
+                "You are not an active member of this household."
+            is ExpenseError.NotPayer ->
+                "Only the member who paid for this expense can edit it."
+            is ExpenseError.NotFound ->
+                "This expense could not be found."
+            is ExpenseError.InvalidTitle ->
+                "Title must be between 1 and 100 characters."
+            is ExpenseError.InvalidAmount ->
+                "Enter a valid amount greater than 0 (max 2 decimals)."
+            is ExpenseError.InvalidParticipants ->
+                "Please select valid household members to split with."
+            is ExpenseError.Network ->
+                "Couldn't save changes. Check your connection and try again."
+            else ->
+                "Something went wrong. Try again."
+        }
+    }
+
+    class Factory(
+        private val householdId: String,
+        private val expenseId: String
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return EditExpenseViewModel(
+                householdId = householdId,
+                expenseId = expenseId
+            ) as T
+        }
+    }
+
+    private companion object {
+        const val STALE_CONFLICT_MESSAGE =
+            "Someone else updated this expense. Reload to see the latest."
+    }
+}

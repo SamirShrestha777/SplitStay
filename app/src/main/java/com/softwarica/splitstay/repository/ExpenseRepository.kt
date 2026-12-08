@@ -1,8 +1,10 @@
 package com.softwarica.splitstay.repository
 
 import com.softwarica.splitstay.model.Expense
+import com.softwarica.splitstay.model.ExpenseForEdit
 import com.softwarica.splitstay.model.ExpenseHistoryItem
 import com.softwarica.splitstay.model.ExpensePageResult
+import com.softwarica.splitstay.model.ExpenseSplit
 import com.softwarica.splitstay.model.HouseholdDetails
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
@@ -191,6 +193,138 @@ class ExpenseRepository(
         }
     }
 
+    /**
+     * Fetches a single expense (including `version`), its existing `expense_split` participant
+     * user IDs, and the current household members for editing.
+     */
+    suspend fun getExpenseForEdit(
+        householdId: String,
+        expenseId: String
+    ): Result<ExpenseForEdit> = withContext(Dispatchers.IO) {
+        try {
+            if (householdId.isBlank()) {
+                return@withContext Result.failure(ExpenseError.NotMember)
+            }
+            if (expenseId.isBlank()) {
+                return@withContext Result.failure(ExpenseError.NotFound)
+            }
+
+            val callerId = client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(ExpenseError.NotMember)
+
+            val details = householdRepository.getHouseholdDetails(householdId).fold(
+                onSuccess = { it },
+                onFailure = { error ->
+                    val mapped = when (error) {
+                        is HouseholdDetailsError.Network -> ExpenseError.Network
+                        is HouseholdDetailsError.NotAllowed,
+                        is HouseholdDetailsError.NotMember,
+                        is HouseholdDetailsError.NotFound -> ExpenseError.NotMember
+                        else -> ExpenseError.Unknown
+                    }
+                    return@withContext Result.failure(mapped)
+                }
+            )
+
+            if (details.members.none { it.userId == callerId }) {
+                return@withContext Result.failure(ExpenseError.NotMember)
+            }
+
+            val expense = client.postgrest["expense"]
+                .select(
+                    columns = Columns.raw(
+                        "id, household_id, paid_by, title, amount, created_at, version"
+                    )
+                ) {
+                    filter {
+                        eq("id", expenseId)
+                        eq("household_id", householdId)
+                    }
+                    limit(1)
+                }
+                .decodeSingleOrNull<Expense>()
+                ?: return@withContext Result.failure(ExpenseError.NotFound)
+
+            if (expense.paidBy != callerId) {
+                return@withContext Result.failure(ExpenseError.NotPayer)
+            }
+
+            val splitRows = client.postgrest["expense_split"]
+                .select(columns = Columns.raw("expense_id, user_id, share")) {
+                    filter { eq("expense_id", expenseId) }
+                }
+                .decodeList<ExpenseSplit>()
+
+            val participantIds = splitRows
+                .map { it.userId.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+
+            Result.success(
+                ExpenseForEdit(
+                    expense = expense,
+                    participantUserIds = participantIds,
+                    members = details.members,
+                    householdName = details.name
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
+
+    /**
+     * Atomically updates an expense and replaces its `expense_split` rows via `edit_expense`.
+     * Returns the updated `version` integer on success.
+     */
+    suspend fun editExpense(
+        householdId: String,
+        expenseId: String,
+        title: String,
+        amount: BigDecimal,
+        participantUserIds: List<String>,
+        expectedVersion: Int
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val distinctParticipants = participantUserIds
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+
+            if (distinctParticipants.isEmpty()) {
+                return@withContext Result.failure(ExpenseError.InvalidParticipants)
+            }
+
+            client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(ExpenseError.NotMember)
+
+            val trimmedTitle = title.trim()
+            val scaledAmount = amount.setScale(2, RoundingMode.HALF_UP)
+
+            val newVersion = client.postgrest.rpc(
+                function = "edit_expense",
+                parameters = buildJsonObject {
+                    put("eid", expenseId)
+                    put("hid", householdId)
+                    put("p_title", trimmedTitle)
+                    put("p_amount", scaledAmount.toDouble())
+                    put("participants", buildJsonArray {
+                        distinctParticipants.forEach { add(it) }
+                    })
+                    put("expected_version", expectedVersion)
+                }
+            ).decodeAs<Int>()
+
+            Result.success(newVersion)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
+
     private fun mapError(e: Exception): ExpenseError {
         return when {
             e is HttpRequestException ||
@@ -216,6 +350,12 @@ class ExpenseRepository(
                 }.lowercase()
 
                 when {
+                    "stale_edit" in msg -> ExpenseError.StaleEdit
+
+                    "expense_not_found" in msg -> ExpenseError.NotFound
+
+                    "not_payer" in msg -> ExpenseError.NotPayer
+
                     e.statusCode == 401 ||
                     "401" in msg ||
                     "jwt" in msg ||
@@ -226,6 +366,8 @@ class ExpenseRepository(
                     "403" in msg ||
                     "rls" in msg ||
                     e.statusCode == 403 -> ExpenseError.NotMember
+
+                    "invalid_title" in msg -> ExpenseError.InvalidTitle
 
                     "invalid_amount" in msg -> ExpenseError.InvalidAmount
 

@@ -3,6 +3,7 @@ package com.softwarica.splitstay.view.expense
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -77,8 +79,10 @@ import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
 fun ExpenseHistoryRoute(
     householdId: String,
     expenseAddedSignal: Int = 0,
+    expenseUpdatedSignal: Int = 0,
     onBackClick: () -> Unit = {},
-    onAddExpenseClick: (String) -> Unit = {}
+    onAddExpenseClick: (String) -> Unit = {},
+    onExpenseClick: (String, String) -> Unit = { _, _ -> }
 ) {
     val viewModel: ExpenseHistoryViewModel = viewModel(
         factory = ExpenseHistoryViewModel.Factory(householdId)
@@ -88,6 +92,12 @@ fun ExpenseHistoryRoute(
     LaunchedEffect(expenseAddedSignal) {
         if (expenseAddedSignal > 0) {
             viewModel.onExpenseAdded()
+        }
+    }
+
+    LaunchedEffect(expenseUpdatedSignal) {
+        if (expenseUpdatedSignal > 0) {
+            viewModel.onExpenseUpdated()
         }
     }
 
@@ -118,6 +128,7 @@ fun ExpenseHistoryRoute(
         onLoadMore = viewModel::loadMore,
         onRetryLoadMoreClick = viewModel::retryLoadMore,
         onAddExpenseClick = { onAddExpenseClick(householdId) },
+        onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
         onSnackbarShown = viewModel::onSnackbarMessageShown
     )
 }
@@ -134,6 +145,7 @@ fun ExpenseHistoryScreen(
     onLoadMore: () -> Unit = {},
     onRetryLoadMoreClick: () -> Unit = {},
     onAddExpenseClick: () -> Unit = {},
+    onExpenseClick: (String) -> Unit = {},
     onSnackbarShown: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -383,7 +395,10 @@ fun ExpenseHistoryScreen(
                                     items = uiState.expenses,
                                     key = { it.id }
                                 ) { expense ->
-                                    ExpenseHistoryRow(item = expense)
+                                    ExpenseHistoryRow(
+                                        item = expense,
+                                        onClick = { onExpenseClick(expense.id) }
+                                    )
                                 }
 
                                 if (uiState.isLoadingMore) {
@@ -462,7 +477,10 @@ fun ExpenseHistoryScreen(
 }
 
 @Composable
-private fun ExpenseHistoryRow(item: ExpenseHistoryRowUi) {
+private fun ExpenseHistoryRow(
+    item: ExpenseHistoryRowUi,
+    onClick: () -> Unit = {}
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -472,6 +490,9 @@ private fun ExpenseHistoryRow(item: ExpenseHistoryRowUi) {
                 width = 1.dp,
                 color = InputBorder,
                 shape = RoundedCornerShape(16.dp)
+            )
+            .then(
+                if (item.canEdit) Modifier.clickable(onClick = onClick) else Modifier
             )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -526,14 +547,25 @@ private fun ExpenseHistoryRow(item: ExpenseHistoryRowUi) {
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Text(
-            text = item.formattedAmount,
-            color = TitleColor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.End,
-            maxLines = 1
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = item.formattedAmount,
+                color = TitleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.End,
+                maxLines = 1
+            )
+            if (item.canEdit) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = "Edit expense",
+                    tint = PrimaryGreen,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
     }
 }
 

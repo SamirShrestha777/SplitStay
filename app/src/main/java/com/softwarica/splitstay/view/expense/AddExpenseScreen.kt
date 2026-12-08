@@ -553,7 +553,7 @@ fun AddExpenseScreen(
 }
 
 @Composable
-private fun ParticipantShareRow(
+internal fun ParticipantShareRow(
     member: HouseholdMember,
     isCurrentUser: Boolean,
     isSelected: Boolean,

@@ -88,6 +88,14 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Edit Expense -->
+        <activity
+            android:name=".view.expense.EditExpenseActivity"
+            android:exported="false"
+            android:label="Edit Expense"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Main Activity (router, opened internally; no deep-link filter) -->
         <activity
             android:name=".MainActivity"

@@ -36,12 +36,25 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     }
                 }
 
+                var expenseUpdatedSignal by remember { mutableIntStateOf(0) }
+                val editExpenseLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    if (result.resultCode == RESULT_OK) {
+                        expenseUpdatedSignal++
+                    }
+                }
+
                 ExpenseHistoryRoute(
                     householdId = householdId,
                     expenseAddedSignal = expenseAddedSignal,
+                    expenseUpdatedSignal = expenseUpdatedSignal,
                     onBackClick = { finish() },
                     onAddExpenseClick = { id ->
                         addExpenseLauncher.launch(AppNavigator.addExpenseIntent(this, id))
+                    },
+                    onExpenseClick = { hId, eId ->
+                        editExpenseLauncher.launch(AppNavigator.editExpenseIntent(this, hId, eId))
                     }
                 )
             }
