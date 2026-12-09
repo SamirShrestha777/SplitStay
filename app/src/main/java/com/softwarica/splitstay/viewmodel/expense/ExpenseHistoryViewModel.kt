@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.softwarica.splitstay.model.ExpenseHistoryItem
 import com.softwarica.splitstay.repository.ExpenseError
 import com.softwarica.splitstay.repository.ExpenseRepository
+import com.softwarica.splitstay.repository.ExpenseRepositoryImpl
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,12 +26,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
-/**
- * ViewModel for the household Expense History screen (US-020).
- */
+
 class ExpenseHistoryViewModel(
     private val householdId: String,
-    private val repository: ExpenseRepository = ExpenseRepository()
+    private val repository: ExpenseRepository = ExpenseRepositoryImpl()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ExpenseHistoryUiState())

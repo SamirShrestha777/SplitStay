@@ -12,13 +12,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.util.Locale
+import com.softwarica.splitstay.repository.ExpenseRepositoryImpl
 
-/**
- * ViewModel for the Add Expense screen (US-019).
- */
 class AddExpenseViewModel(
     private val householdId: String,
-    private val repository: ExpenseRepository = ExpenseRepository()
+    private val repository: ExpenseRepository = ExpenseRepositoryImpl()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AddExpenseUiState())

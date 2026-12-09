@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.softwarica.splitstay.repository.ExpenseError
 import com.softwarica.splitstay.repository.ExpenseRepository
+import com.softwarica.splitstay.repository.ExpenseRepositoryImpl
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,13 +15,11 @@ import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/**
- * ViewModel for the Edit Expense screen (US-022).
- */
+
 class EditExpenseViewModel(
     private val householdId: String,
     private val expenseId: String,
-    private val repository: ExpenseRepository = ExpenseRepository()
+    private val repository: ExpenseRepository = ExpenseRepositoryImpl()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(EditExpenseUiState())
