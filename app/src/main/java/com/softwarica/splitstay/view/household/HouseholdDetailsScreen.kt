@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
@@ -77,10 +78,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun HouseholdDetailsRoute(
     householdId: String,
-    expenseAddedSignal: Int = 0,
     onBackClick: () -> Unit = {},
     onEditClick: (String) -> Unit = {},
-    onAddExpenseClick: (String) -> Unit = {},
     onExpenseHistoryClick: (String) -> Unit = {},
     onHouseholdDeleted: () -> Unit = {},
     onHouseholdLeft: () -> Unit = {}
@@ -102,13 +101,6 @@ fun HouseholdDetailsRoute(
     LaunchedEffect(uiState.hasLeft) {
         if (uiState.hasLeft) {
             onHouseholdLeft()
-        }
-    }
-
-    // Show confirmation snackbar when returning after adding an expense
-    LaunchedEffect(expenseAddedSignal) {
-        if (expenseAddedSignal > 0) {
-            viewModel.onExpenseAdded()
         }
     }
 
@@ -151,9 +143,7 @@ fun HouseholdDetailsRoute(
         onLeaveClick = viewModel::onLeaveClick,
         onConfirmLeave = viewModel::onConfirmLeave,
         onDismissLeaveDialog = viewModel::onDismissLeaveDialog,
-        onAddExpenseClick = { onAddExpenseClick(householdId) },
         onExpenseHistoryClick = { onExpenseHistoryClick(householdId) },
-        onExpenseAddedMessageShown = viewModel::onExpenseAddedMessageShown,
         onRenewCodeClick = viewModel::onRenewCodeClick,
         onConfirmRenewCode = viewModel::onConfirmRenewCode,
         onDismissRenewCodeDialog = viewModel::onDismissRenewCodeDialog,
@@ -184,9 +174,7 @@ fun HouseholdDetailsScreen(
     onLeaveClick: () -> Unit = {},
     onConfirmLeave: () -> Unit = {},
     onDismissLeaveDialog: () -> Unit = {},
-    onAddExpenseClick: () -> Unit = {},
     onExpenseHistoryClick: () -> Unit = {},
-    onExpenseAddedMessageShown: () -> Unit = {},
     onRenewCodeClick: () -> Unit = {},
     onConfirmRenewCode: () -> Unit = {},
     onDismissRenewCodeDialog: () -> Unit = {},
@@ -209,14 +197,6 @@ fun HouseholdDetailsScreen(
         if (message != null) {
             snackbarHostState.showSnackbar(message)
             onTransferAdminMessageShown()
-        }
-    }
-
-    LaunchedEffect(uiState.expenseAddedMessage) {
-        val message = uiState.expenseAddedMessage
-        if (message != null) {
-            snackbarHostState.showSnackbar(message)
-            onExpenseAddedMessageShown()
         }
     }
 
@@ -294,141 +274,140 @@ fun HouseholdDetailsScreen(
                 .statusBarsPadding()
                 .imePadding()
         ) {
-        // ── Top bar ─────────────────────────────────────────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBackClick, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = BackArrowIcon,
-                    contentDescription = "Back",
-                    tint = TitleColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Text(
-                text = "Household details",
-                color = TitleColor,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+            // ── Top bar ─────────────────────────────────────────────────────────────
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 4.dp)
-            )
-
-            // Edit action — visible only to admin
-            if (uiState.isAdmin) {
-                IconButton(onClick = onEditClick, modifier = Modifier.size(40.dp)) {
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackClick, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        imageVector = EditIcon,
-                        contentDescription = "Edit",
-                        tint = PrimaryGreen,
+                        imageVector = BackArrowIcon,
+                        contentDescription = "Back",
+                        tint = TitleColor,
                         modifier = Modifier.size(24.dp)
                     )
                 }
-            }
-        }
 
-        // ── Content ─────────────────────────────────────────────────────────────
-        when {
-            uiState.isLoading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = PrimaryGreen,
-                        modifier = Modifier.size(40.dp),
-                        strokeWidth = 3.dp
-                    )
-                }
-            }
-
-            uiState.errorMessage != null -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = uiState.errorMessage,
-                            color = SubtitleGray,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onRetryClick,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryGreen,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                text = "Try again",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            uiState.hasLeft || uiState.isDeleted -> {
-                Box(modifier = Modifier.fillMaxSize())
-            }
-
-            uiState.household == null -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No household found.",
-                        color = SubtitleGray,
-                        fontSize = 15.sp
-                    )
-                }
-            }
-
-            else -> {
-                HouseholdDetailsContent(
-                    household = uiState.household,
-                    currentUserId = uiState.currentUserId,
-                    isAdmin = uiState.isAdmin,
-                    onDeleteClick = onDeleteClick,
-                    onLeaveClick = onLeaveClick,
-                    onAddExpenseClick = onAddExpenseClick,
-                    onExpenseHistoryClick = onExpenseHistoryClick,
-                    onRemoveMemberClick = onRemoveMemberClick,
-                    onMakeAdminClick = onMakeAdminClick,
-                    onRenewCodeClick = onRenewCodeClick,
-                    onCopyInviteCode = { code ->
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        clipboard?.setPrimaryClip(ClipData.newPlainText("Invite code", code))
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Invite code copied")
-                        }
-                    },
-                    onShareInviteCode = { name, code ->
-                        val householdLabel = name.ifBlank { "our household" }
-                        val shareText = "Join $householdLabel on SplitStay with invite code $code"
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, "Share invite code"))
-                    }
+                Text(
+                    text = "Household details",
+                    color = TitleColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp)
                 )
+
+                // Edit action — visible only to admin
+                if (uiState.isAdmin) {
+                    IconButton(onClick = onEditClick, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = EditIcon,
+                            contentDescription = "Edit",
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
             }
-        }
+
+            // ── Content ─────────────────────────────────────────────────────────────
+            when {
+                uiState.isLoading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = PrimaryGreen,
+                            modifier = Modifier.size(40.dp),
+                            strokeWidth = 3.dp
+                        )
+                    }
+                }
+
+                uiState.errorMessage != null -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = uiState.errorMessage,
+                                color = SubtitleGray,
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 32.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onRetryClick,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryGreen,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(
+                                    text = "Try again",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                uiState.hasLeft || uiState.isDeleted -> {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+
+                uiState.household == null -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No household found.",
+                            color = SubtitleGray,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+
+                else -> {
+                    HouseholdDetailsContent(
+                        household = uiState.household,
+                        currentUserId = uiState.currentUserId,
+                        isAdmin = uiState.isAdmin,
+                        onDeleteClick = onDeleteClick,
+                        onLeaveClick = onLeaveClick,
+                        onExpenseHistoryClick = onExpenseHistoryClick,
+                        onRemoveMemberClick = onRemoveMemberClick,
+                        onMakeAdminClick = onMakeAdminClick,
+                        onRenewCodeClick = onRenewCodeClick,
+                        onCopyInviteCode = { code ->
+                            val clipboard =
+                                context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Invite code", code))
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Invite code copied")
+                            }
+                        },
+                        onShareInviteCode = { name, code ->
+                            val householdLabel = name.ifBlank { "our household" }
+                            val shareText = "Join $householdLabel on SplitStay with invite code $code"
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, "Share invite code"))
+                        }
+                    )
+                }
+            }
         }
 
         SnackbarHost(
@@ -457,7 +436,6 @@ private fun HouseholdDetailsContent(
     isAdmin: Boolean,
     onDeleteClick: () -> Unit = {},
     onLeaveClick: () -> Unit = {},
-    onAddExpenseClick: () -> Unit = {},
     onExpenseHistoryClick: () -> Unit = {},
     onRemoveMemberClick: (HouseholdMember) -> Unit = {},
     onMakeAdminClick: (HouseholdMember) -> Unit = {},
@@ -650,7 +628,7 @@ private fun HouseholdDetailsContent(
 
         household.members.forEach { member ->
             val isMemberAdmin = member.role.equals("owner", ignoreCase = true) ||
-                member.userId == household.createdBy
+                    member.userId == household.createdBy
             val isCurrentUser = currentUserId != null && member.userId == currentUserId
             val isActionableMember = isAdmin && !isMemberAdmin
             MemberRow(
@@ -676,26 +654,35 @@ private fun HouseholdDetailsContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ── Expense actions (all members) ─────────────────────────────────
-        Button(
-            onClick = onAddExpenseClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = PrimaryGreen,
-                contentColor = Color.White
-            )
-        ) {
-            Text(
-                text = "Add expense",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        // ── Add member (admin only — opens the share sheet with the invite code) ──
+        if (isAdmin && household.inviteCode.isNotBlank()) {
+            Button(
+                onClick = { onShareInviteCode(household.name, household.inviteCode) },
+                enabled = household.members.size < 8,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryGreen,
+                    contentColor = Color.White
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PersonAdd,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Add member",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
-        Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         OutlinedButton(
             onClick = onExpenseHistoryClick,
