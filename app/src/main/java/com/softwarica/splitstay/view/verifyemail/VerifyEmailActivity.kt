@@ -21,7 +21,7 @@ class VerifyEmailActivity : ComponentActivity() {
                     email = email,
                     onBackClick = { finish() },
                     onChangeEmailClick = { finish() },
-                    onVerified = { AppNavigator.toLoginClearingStack(this) }
+                    onVerified = { AppNavigator.toHome(this) }
                 )
             }
         }

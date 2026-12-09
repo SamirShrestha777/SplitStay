@@ -18,6 +18,7 @@ import java.math.RoundingMode
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -140,6 +141,14 @@ class ExpenseHistoryViewModel(
     }
 
     /**
+     * Called when DeleteExpenseActivity returns with RESULT_OK.
+     */
+    fun onExpenseDeleted() {
+        _uiState.update { it.copy(snackbarMessage = "Expense deleted") }
+        reload(showFullScreenLoadingIfEmpty = true)
+    }
+
+    /**
      * Loads the next page when the user scrolls near the bottom of the list.
      */
     fun loadMore() {
@@ -206,20 +215,23 @@ class ExpenseHistoryViewModel(
         item: ExpenseHistoryItem,
         currentUserId: String?
     ): ExpenseHistoryRowUi {
+        val paidByMe = !currentUserId.isNullOrBlank() && item.paidBy == currentUserId
         return ExpenseHistoryRowUi(
             id = item.id,
             title = item.title,
             formattedAmount = formatAmountNpr(item.amount),
-            payerName = item.payerName.ifBlank { "Unknown" },
+            payerName = if (paidByMe) "You" else item.payerName.ifBlank { "Unknown" },
             formattedDateTime = formatTimestamp(item.createdAt),
-            canEdit = !currentUserId.isNullOrBlank() && item.paidBy == currentUserId
+            canEdit = paidByMe
         )
     }
 
     private fun formatAmountNpr(amount: Double): String {
         if (amount.isNaN() || amount.isInfinite()) return "NPR 0.00"
         val decimal = BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP)
-        val formatter = DecimalFormat("#,##0.00", DecimalFormatSymbols(Locale.US))
+        // Whole amounts read "NPR 18,000"; fractional ones keep two decimals ("NPR 840.50").
+        val pattern = if (decimal.stripTrailingZeros().scale() <= 0) "#,##0" else "#,##0.00"
+        val formatter = DecimalFormat(pattern, DecimalFormatSymbols(Locale.US))
         return "NPR ${formatter.format(decimal)}"
     }
 
@@ -228,8 +240,15 @@ class ExpenseHistoryViewModel(
         if (trimmed.isEmpty()) return "Unknown time"
 
         val instant = parseInstant(trimmed) ?: return trimmed
-        val localZoned = instant.atZone(ZoneId.systemDefault())
-        return DATE_TIME_FORMATTER.format(localZoned)
+        val zoned = instant.atZone(ZoneId.systemDefault())
+        val date = zoned.toLocalDate()
+        val today = LocalDate.now(zoned.zone)
+        return when {
+            date == today -> "Today"
+            date == today.minusDays(1) -> "Yesterday"
+            date.year == today.year -> SHORT_DATE_FORMATTER.format(zoned)
+            else -> LONG_DATE_FORMATTER.format(zoned)
+        }
     }
 
     private fun parseInstant(raw: String): Instant? {
@@ -277,7 +296,9 @@ class ExpenseHistoryViewModel(
     private companion object {
         const val RESUME_DEBOUNCE_NANOS = 500_000_000L
         val SHORT_TZ_OFFSET_REGEX = Regex("[+-]\\d{2}$")
-        val DATE_TIME_FORMATTER: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a", Locale.US)
+        val SHORT_DATE_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("d MMM", Locale.US)
+        val LONG_DATE_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
     }
 }

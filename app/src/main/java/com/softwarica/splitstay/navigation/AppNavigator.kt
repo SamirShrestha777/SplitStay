@@ -56,8 +56,17 @@ object AppNavigator {
         navigateClearingStack(context, CreateHouseholdActivity::class.java)
     }
 
+
     fun toHome(context: Context) {
         navigateClearingStack(context, MainActivity::class.java)
+    }
+
+
+    fun toExpenseHistoryClearingStack(context: Context, householdId: String) {
+        val intent = expenseHistoryIntent(context, householdId).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        context.startActivity(intent)
     }
 
     fun toHouseholdDetails(
@@ -140,7 +149,13 @@ object AppNavigator {
         householdId: String,
         finishCurrent: Boolean = false
     ) {
-        context.startActivity(expenseHistoryIntent(context, householdId))
+        // Reuse the existing Expense history if it is already in the back stack (e.g. when coming
+        // back from Household details), instead of stacking a second copy on top.
+        context.startActivity(
+            expenseHistoryIntent(context, householdId).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        )
         finishIfNeeded(context, finishCurrent)
     }
 
@@ -160,6 +175,11 @@ object AppNavigator {
         }
         context.startActivity(intent)
         finishIfNeeded(context, finishCurrent)
+    }
+
+    /** Use after logout so Back cannot return to screens that need a session. */
+    fun toWelcomeClearingStack(context: Context) {
+        navigateClearingStack(context, WelcomeUIActivity::class.java)
     }
 
     fun toLoginClearingStack(context: Context) {

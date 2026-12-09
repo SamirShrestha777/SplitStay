@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,20 +55,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.navigation.AppNavigator
+import com.softwarica.splitstay.repository.JoinedHousehold
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
 import com.softwarica.splitstay.view.register.AppLogo
 import com.softwarica.splitstay.viewmodel.household.CreateHouseholdEvent
 import com.softwarica.splitstay.viewmodel.household.CreateHouseholdUiState
 import com.softwarica.splitstay.viewmodel.household.CreateHouseholdViewModel
 import com.softwarica.splitstay.viewmodel.household.CreateHouseholdViewModelFactory
+import com.softwarica.splitstay.viewmodel.household.JoinHouseholdEvent
+import com.softwarica.splitstay.viewmodel.household.JoinHouseholdUiState
+import com.softwarica.splitstay.viewmodel.household.JoinHouseholdViewModel
+import com.softwarica.splitstay.viewmodel.household.JoinHouseholdViewModelFactory
 
 class CreateHouseholdActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,10 +85,15 @@ class CreateHouseholdActivity : ComponentActivity() {
         setContent {
             SplitStayTheme {
                 HouseholdScreen(
-                    onBackClick = { AppNavigator.back(this) },
-                    onHouseholdCreated = {
-                        AppNavigator.toHome(this)
-                        finish()
+                    // This screen is the task root after login, so Back leaves the app
+                    // instead of returning a signed-in user to Welcome.
+                    onBackClick = { finish() },
+                    // Created or joined -> open that household's Expense History.
+                    onHouseholdReady = { householdId ->
+                        AppNavigator.toExpenseHistoryClearingStack(
+                            context = this,
+                            householdId = householdId
+                        )
                     }
                 )
             }
@@ -85,17 +101,23 @@ class CreateHouseholdActivity : ComponentActivity() {
     }
 }
 
+private const val STEP_CHOICE = 1
+private const val STEP_CREATE = 2
+private const val STEP_JOIN = 3
+
 @Composable
 fun HouseholdScreen(
     onBackClick: () -> Unit,
-    onHouseholdCreated: () -> Unit,
-    viewModel: CreateHouseholdViewModel = viewModel(factory = CreateHouseholdViewModelFactory())
+    onHouseholdReady: (householdId: String) -> Unit,
+    viewModel: CreateHouseholdViewModel = viewModel(factory = CreateHouseholdViewModelFactory()),
+    joinViewModel: JoinHouseholdViewModel = viewModel(factory = JoinHouseholdViewModelFactory())
 ) {
     val context = LocalContext.current
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var step by remember { mutableIntStateOf(1) }
+    val createState by viewModel.uiState.collectAsStateWithLifecycle()
+    val joinState by joinViewModel.uiState.collectAsStateWithLifecycle()
+    var step by remember { mutableIntStateOf(STEP_CHOICE) }
 
-    BackHandler { if (step == 2) step = 1 else onBackClick() }
+    BackHandler { if (step != STEP_CHOICE) step = STEP_CHOICE else onBackClick() }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -105,29 +127,52 @@ fun HouseholdScreen(
 
                 is CreateHouseholdEvent.HouseholdCreated -> {
                     Toast.makeText(context, "Household created", Toast.LENGTH_SHORT).show()
-                    onHouseholdCreated()
+                    onHouseholdReady(event.householdId)
                 }
             }
         }
     }
 
-    if (step == 1) {
-        HouseholdChoiceBody(
-            onCreateClick = { step = 2 },
-            onJoinClick = { /* TODO: join household screen */ }
+    LaunchedEffect(Unit) {
+        joinViewModel.events.collect { event ->
+            when (event) {
+                is JoinHouseholdEvent.ShowMessage ->
+                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+
+                is JoinHouseholdEvent.HouseholdJoined -> {
+                    Toast.makeText(context, "Joined household", Toast.LENGTH_SHORT).show()
+                    onHouseholdReady(event.householdId)
+                }
+            }
+        }
+    }
+
+    when (step) {
+        STEP_CHOICE -> HouseholdChoiceBody(
+            onCreateClick = { step = STEP_CREATE },
+            onJoinClick = { step = STEP_JOIN }
         )
-    } else {
-        CreateHouseholdBody(
-            state = state,
+
+        STEP_CREATE -> CreateHouseholdBody(
+            state = createState,
             onNameChange = viewModel::onNameChange,
             onCopyClick = {
                 val clipboard =
                     context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Invite code", state.inviteCode))
+                clipboard.setPrimaryClip(ClipData.newPlainText("Invite code", createState.inviteCode))
                 viewModel.onCopyInviteCode()
             },
             onCreateClick = viewModel::createHousehold,
-            onBackClick = { step = 1 }
+            onBackClick = { step = STEP_CHOICE }
+        )
+
+        else -> JoinHouseholdBody(
+            state = joinState,
+            onCodeChange = joinViewModel::onCodeChange,
+            onJoinClick = joinViewModel::joinHousehold,
+            onHouseholdClick = onHouseholdReady,
+            onRetryHouseholds = joinViewModel::loadHouseholds,
+            onBackClick = { step = STEP_CHOICE }
         )
     }
 }
@@ -414,6 +459,237 @@ fun CreateHouseholdBody(
 }
 
 @Composable
+fun JoinHouseholdBody(
+    state: JoinHouseholdUiState,
+    onCodeChange: (String) -> Unit = {},
+    onJoinClick: () -> Unit = {},
+    onHouseholdClick: (String) -> Unit = {},
+    onRetryHouseholds: () -> Unit = {},
+    onBackClick: () -> Unit = {}
+) {
+    val focusManager = LocalFocusManager.current
+
+    val backgroundColor = Color(0xFFFEF9F0)
+    val primaryColor = Color(0xFF0F625C)
+    val titleColor = Color(0xFF163B38)
+    val errorColor = Color(0xFFC62828)
+
+    val householdsError = state.householdsError
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White,
+        errorContainerColor = Color.White,
+        focusedBorderColor = primaryColor,
+        unfocusedBorderColor = Color(0xFFC5CCCB),
+        errorBorderColor = errorColor,
+        focusedTextColor = Color.Black,
+        unfocusedTextColor = Color.Black,
+        errorTextColor = Color.Black,
+        errorCursorColor = errorColor,
+        errorSupportingTextColor = errorColor
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(backgroundColor)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+    ) {
+        Spacer(modifier = Modifier.height(40.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back",
+                tint = titleColor,
+                modifier = Modifier
+                    .size(24.dp)
+                    .clickable { onBackClick() }
+            )
+            StepPill(text = "2 of 2")
+        }
+
+        Spacer(modifier = Modifier.height(30.dp))
+
+        Text(
+            text = "JOIN YOUR HOME",
+            fontSize = 12.sp,
+            color = primaryColor,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.5.sp
+        )
+        Text(
+            text = "Join a household",
+            fontSize = 24.sp,
+            color = titleColor,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            text = if (state.households.isEmpty()) {
+                "Ask a housemate for the code shown when they created the household."
+            } else {
+                "Open one of your households, or join another with an invite code."
+            },
+            fontSize = 13.sp,
+            color = Color.Gray,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+
+        Spacer(modifier = Modifier.height(25.dp))
+
+        when {
+            state.isLoadingHouseholds -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        color = primaryColor,
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Text(
+                        text = "Loading your households...",
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(start = 12.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            householdsError != null -> {
+                Text(text = householdsError, fontSize = 13.sp, color = errorColor)
+                Text(
+                    text = "Try again",
+                    fontSize = 13.sp,
+                    color = primaryColor,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clickable { onRetryHouseholds() }
+                        .padding(vertical = 8.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            state.households.isNotEmpty() -> {
+                Text(
+                    text = "YOUR HOUSEHOLDS",
+                    fontSize = 12.sp,
+                    color = Color.Gray,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Divider1dp()
+                state.households.forEach { household ->
+                    HouseholdOptionRow(
+                        icon = Icons.Outlined.Home,
+                        tileColor = Color(0xFFDCE8E2),
+                        iconTint = primaryColor,
+                        title = household.name,
+                        subtitle = if (household.isOwner) "Owner" else "Member",
+                        onClick = { onHouseholdClick(household.id) }
+                    )
+                    Divider1dp()
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Text(
+                    text = "JOIN ANOTHER WITH A CODE",
+                    fontSize = 12.sp,
+                    color = Color.Gray,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+
+        Text(
+            text = "Invite code",
+            fontSize = 12.sp,
+            color = titleColor,
+            fontWeight = FontWeight.SemiBold
+        )
+        OutlinedTextField(
+            value = state.code,
+            onValueChange = onCodeChange,
+            placeholder = {
+                Text(
+                    "e.g. KTM-7248",
+                    fontSize = 13.sp,
+                    color = Color.Gray,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            textStyle = TextStyle(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            shape = RoundedCornerShape(12.dp),
+            singleLine = true,
+            isError = state.isCodeError,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    if (state.canSubmit) onJoinClick()
+                }
+            ),
+            supportingText = {
+                state.codeError?.let {
+                    Text(text = it, fontSize = 12.sp, color = errorColor)
+                }
+            },
+            colors = fieldColors
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = onJoinClick,
+            enabled = state.canSubmit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = primaryColor,
+                disabledContainerColor = Color(0xFFA3B2AA),
+                disabledContentColor = Color.White
+            )
+        ) {
+            Text(
+                text = if (state.isLoading) "Joining..." else "Join household",
+                fontSize = 14.sp,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+    }
+}
+
+@Composable
 private fun StepPill(text: String) {
     Box(
         modifier = Modifier
@@ -507,5 +783,22 @@ fun HouseholdChoicePreview() {
 fun CreateHouseholdPreview() {
     SplitStayTheme {
         CreateHouseholdBody(state = CreateHouseholdUiState(inviteCode = "KTM-7248"))
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+fun JoinHouseholdPreview() {
+    SplitStayTheme {
+        JoinHouseholdBody(
+            state = JoinHouseholdUiState(
+                code = "KTM-7248",
+                isLoadingHouseholds = false,
+                households = listOf(
+                    JoinedHousehold("1", "Kupondole Flat", "owner"),
+                    JoinedHousehold("2", "Lalitpur Office", "member")
+                )
+            )
+        )
     }
 }

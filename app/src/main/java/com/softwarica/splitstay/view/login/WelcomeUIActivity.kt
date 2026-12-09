@@ -25,9 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,14 +35,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.R
 import com.softwarica.splitstay.navigation.AppNavigator
 import com.softwarica.splitstay.repository.startGoogleSignIn
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
 import com.softwarica.splitstay.view.register.AppLogo
-import com.softwarica.splitstay.viewmodel.login.SessionRestoreDestination
-import com.softwarica.splitstay.viewmodel.login.SessionRestoreViewModel
 import kotlinx.coroutines.launch
 
 class WelcomeUIActivity : ComponentActivity() {
@@ -54,63 +48,23 @@ class WelcomeUIActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SplitStayTheme {
-                val restoreViewModel: SessionRestoreViewModel = viewModel()
-                val restoreState by restoreViewModel.uiState.collectAsState()
-
-                LaunchedEffect(restoreState.destination) {
-                    when (val dest = restoreState.destination) {
-                        is SessionRestoreDestination.HouseholdDetails -> {
-                            AppNavigator.toHouseholdDetails(
-                                context = this@WelcomeUIActivity,
-                                householdId = dest.householdId,
-                                finishCurrent = true
-                            )
-                        }
-
-                        SessionRestoreDestination.CreateHousehold -> {
-                            AppNavigator.toCreateHousehold(this@WelcomeUIActivity)
-                            finish()
-                        }
-
-                        SessionRestoreDestination.Welcome, null -> Unit
-                    }
-                }
-
-                val networkError = restoreState.networkError
-                when {
-                    restoreState.isChecking -> {
-                        SessionLoadingScreen()
-                    }
-
-                    networkError != null -> {
-                        SessionErrorRetryScreen(
-                            message = networkError,
-                            onRetryClick = restoreViewModel::retry
-                        )
-                    }
-
-                    restoreState.destination == SessionRestoreDestination.Welcome -> {
-                        WelcomeBody(
-                            onGetStartedClick = { AppNavigator.toRegister(this) },
-                            onSignInClick = { AppNavigator.toLogin(this) },
-                            onGoogleClick = {
-                                lifecycleScope.launch {
-                                    startGoogleSignIn().onFailure {
-                                        Toast.makeText(
-                                            this@WelcomeUIActivity,
-                                            "Google sign-in failed. Check your connection and try again.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
+                // Welcome never checks the session: its buttons always open the forms.
+                // Returning verified users are routed by MainActivity / SessionRepository.
+                WelcomeBody(
+                    onGetStartedClick = { AppNavigator.toRegister(this) },
+                    onSignInClick = { AppNavigator.toLogin(this) },
+                    onGoogleClick = {
+                        lifecycleScope.launch {
+                            startGoogleSignIn().onFailure {
+                                Toast.makeText(
+                                    this@WelcomeUIActivity,
+                                    "Google sign-in failed. Check your connection and try again.",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
-                        )
+                        }
                     }
-
-                    else -> {
-                        SessionLoadingScreen()
-                    }
-                }
+                )
             }
         }
     }

@@ -83,8 +83,14 @@ class LoginUIActivity : ComponentActivity() {
                     onForgotPasswordClick = {
                         AppNavigator.toForgotPassword(this)
                     },
+                    // MainActivity checks the session + household and opens
+                    // Expense History or Create Household.
                     onLoginSuccess = {
-                        AppNavigator.toCreateHousehold(this)
+                        AppNavigator.toHome(this)
+                    },
+                    // Unverified account -> finish verification first.
+                    onEmailNotConfirmed = { email ->
+                        AppNavigator.toVerifyEmail(this, email)
                     }
                 )
             }
@@ -97,7 +103,8 @@ fun LoginScreen(
     onBackClick: () -> Unit,
     onCreateAccountClick: () -> Unit,
     onForgotPasswordClick: () -> Unit,
-    onLoginSuccess: () -> Unit
+    onLoginSuccess: () -> Unit,
+    onEmailNotConfirmed: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -156,6 +163,8 @@ fun LoginScreen(
                             ).show()
 
                             onLoginSuccess()
+                        } else if (isEmailNotConfirmed(message)) {
+                            onEmailNotConfirmed(trimmedEmail)
                         } else {
                             authError = friendlyMessage(message)
                         }
@@ -197,6 +206,11 @@ private fun validatePassword(password: String): String? = when {
     else -> null
 }
 
+private fun isEmailNotConfirmed(message: String): Boolean {
+    val msg = message.lowercase()
+    return "email not confirmed" in msg || "email_not_confirmed" in msg
+}
+
 private fun friendlyMessage(message: String): String {
     val msg = message.lowercase()
 
@@ -208,10 +222,6 @@ private fun friendlyMessage(message: String): String {
                 "unknownhost" in msg ||
                 "unresolvedaddress" in msg ->
             "Can't reach the server. Check your internet connection."
-
-        "email not confirmed" in msg ||
-                "email_not_confirmed" in msg ->
-            "Please confirm your email first."
 
         else -> "Incorrect email or password."
     }

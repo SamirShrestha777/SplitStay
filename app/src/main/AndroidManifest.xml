@@ -100,16 +100,10 @@
         <!-- Delete Expense -->
         <activity
             android:name=".view.expense.DeleteExpenseActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="Delete Expense"
             android:theme="@style/Theme.SplitStay"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Main Activity (router, opened internally; no deep-link filter) -->
         <activity

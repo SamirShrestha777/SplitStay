@@ -18,6 +18,10 @@ import com.softwarica.splitstay.viewmodel.login.SessionRestoreDestination
 import com.softwarica.splitstay.viewmodel.login.SessionRestoreViewModel
 import io.github.jan.supabase.auth.handleDeeplinks
 
+/**
+ * Router only (not exported, not the launcher). Resolves where a signed-in, verified user goes:
+ * Expense History, Create Household, or Welcome when there is no valid / verified session.
+ */
 class MainActivity : ComponentActivity() {
 
     private lateinit var restoreViewModel: SessionRestoreViewModel
@@ -35,21 +39,18 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(restoreState.destination) {
                     when (val dest = restoreState.destination) {
-                        is SessionRestoreDestination.HouseholdDetails -> {
-                            AppNavigator.toHouseholdDetails(
-                                context = this@MainActivity,
-                                householdId = dest.householdId,
-                                finishCurrent = true
-                            )
-                        }
-
+                        // Every verified user lands on the create / join household screen first.
+                        // Its Join page lists the households they already belong to, and opening
+                        // one goes to that household's Expense History.
+                        is SessionRestoreDestination.HouseholdDetails,
                         SessionRestoreDestination.CreateHousehold -> {
                             AppNavigator.toCreateHousehold(this@MainActivity)
                             finish()
                         }
 
                         SessionRestoreDestination.Welcome -> {
-                            AppNavigator.toWelcome(this@MainActivity, finishCurrent = true)
+                            // Clears the task so no stale screen survives behind Welcome.
+                            AppNavigator.toWelcomeClearingStack(this@MainActivity)
                         }
 
                         null -> Unit
