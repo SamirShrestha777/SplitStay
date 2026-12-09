@@ -21,6 +21,7 @@
             android:theme="@style/Theme.SplitStay">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
@@ -95,6 +96,20 @@
             android:label="Edit Expense"
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Delete Expense -->
+        <activity
+            android:name=".view.expense.DeleteExpenseActivity"
+            android:exported="true"
+            android:label="Delete Expense"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- Main Activity (router, opened internally; no deep-link filter) -->
         <activity

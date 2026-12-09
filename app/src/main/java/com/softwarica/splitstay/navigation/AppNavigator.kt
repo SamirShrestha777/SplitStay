@@ -1,4 +1,3 @@
-
 package com.softwarica.splitstay.navigation
 
 import android.app.Activity
@@ -6,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.softwarica.splitstay.MainActivity
 import com.softwarica.splitstay.view.expense.AddExpenseActivity
+import com.softwarica.splitstay.view.expense.DeleteExpenseActivity
 import com.softwarica.splitstay.view.expense.EditExpenseActivity
 import com.softwarica.splitstay.view.expense.ExpenseHistoryActivity
 import com.softwarica.splitstay.view.forgotpassword.ForgotPasswordActivity
@@ -52,12 +52,10 @@ object AppNavigator {
         finishIfNeeded(context, finishCurrent)
     }
 
-    // Successful login opens household creation/selection.
     fun toCreateHousehold(context: Context) {
         navigateClearingStack(context, CreateHouseholdActivity::class.java)
     }
 
-    // Successful household setup opens the app dashboard.
     fun toHome(context: Context) {
         navigateClearingStack(context, MainActivity::class.java)
     }
@@ -119,6 +117,15 @@ object AppNavigator {
     ) {
         context.startActivity(editExpenseIntent(context, householdId, expenseId))
         finishIfNeeded(context, finishCurrent)
+    }
+
+    fun deleteExpenseIntent(
+        context: Context,
+        householdId: String,
+        expenseId: String
+    ): Intent = Intent(context, DeleteExpenseActivity::class.java).apply {
+        putExtra("HOUSEHOLD_ID", householdId)
+        putExtra("EXPENSE_ID", expenseId)
     }
 
     fun expenseHistoryIntent(

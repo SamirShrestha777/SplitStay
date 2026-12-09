@@ -7,4 +7,5 @@
     <string name="title_activity_auth_callback">AuthCallbackActivity</string>
     <string name="title_activity_forgot_password_screen">ForgotPasswordScreen</string>
     <string name="title_activity_forgot_password">ForgotPasswordActivity</string>
+    <string name="title_activity_delete_expense">DeleteExpenseActivity</string>
 </resources>
