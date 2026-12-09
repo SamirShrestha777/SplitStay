@@ -1,5 +1,7 @@
 package com.softwarica.splitstay.view.expense
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,11 +54,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -73,7 +82,7 @@ import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryRowUi
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryUiState
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
 
-// ── Route (stateful wrapper) ───────────────────────────────────────────────────
+
 
 @Composable
 fun ExpenseHistoryRoute(
@@ -101,7 +110,7 @@ fun ExpenseHistoryRoute(
         }
     }
 
-    // Refresh from Supabase when returning to this screen (skip initial resume right after init).
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasResumedOnce by remember { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner) {
@@ -133,7 +142,6 @@ fun ExpenseHistoryRoute(
     )
 }
 
-// ── Screen (stateless) ─────────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,7 +206,7 @@ fun ExpenseHistoryScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // ── Top bar ─────────────────────────────────────────────────────────
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -249,7 +257,7 @@ fun ExpenseHistoryScreen(
                 }
             }
 
-            // ── Main content area ───────────────────────────────────────────────
+
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -382,7 +390,12 @@ fun ExpenseHistoryScreen(
                         ) {
                             LazyColumn(
                                 state = listState,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScrollbar(
+                                        state = listState,
+                                        color = PrimaryGreen.copy(alpha = 0.6f)
+                                    ),
                                 contentPadding = PaddingValues(
                                     start = 20.dp,
                                     end = 20.dp,
@@ -430,7 +443,6 @@ fun ExpenseHistoryScreen(
                 }
             }
 
-            // ── Sticky bottom Add expense action (when expenses exist) ──────────
             if (uiState.expenses.isNotEmpty()) {
                 Box(
                     modifier = Modifier
@@ -497,7 +509,7 @@ private fun ExpenseHistoryRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Single consistent receipt icon across all expense rows
+
         Box(
             modifier = Modifier
                 .size(40.dp)
@@ -605,6 +617,47 @@ private fun LoadMoreErrorFooter(
                 color = PrimaryGreen,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+private fun Modifier.verticalScrollbar(
+    state: LazyListState,
+    width: Dp = 4.dp,
+    color: Color = Color.Gray.copy(alpha = 0.7f)
+): Modifier = composed {
+    val scrolling = state.isScrollInProgress
+    val alpha by animateFloatAsState(
+        targetValue = if (scrolling) 1f else 0f,
+        animationSpec = tween(durationMillis = if (scrolling) 100 else 600),
+        label = "scrollbarAlpha"
+    )
+
+    drawWithContent {
+        drawContent()
+
+        val info = state.layoutInfo
+        val total = info.totalItemsCount
+        val visible = info.visibleItemsInfo
+
+        if (alpha > 0f && total > 0 && visible.isNotEmpty() && visible.size < total) {
+            val viewport = size.height
+            val avgItem = visible.sumOf { it.size }.toFloat() / visible.size
+            val content = avgItem * total
+            val offset = state.firstVisibleItemIndex * avgItem +
+                    state.firstVisibleItemScrollOffset
+
+            val thumbHeight = (viewport / content * viewport).coerceAtLeast(24.dp.toPx())
+            val thumbTop = (offset / content * viewport)
+                .coerceIn(0f, viewport - thumbHeight)
+
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(size.width - width.toPx() - 2.dp.toPx(), thumbTop),
+                size = Size(width.toPx(), thumbHeight),
+                cornerRadius = CornerRadius(width.toPx() / 2),
+                alpha = alpha
             )
         }
     }
