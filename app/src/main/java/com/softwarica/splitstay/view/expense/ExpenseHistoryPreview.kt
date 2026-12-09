@@ -11,7 +11,9 @@ import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryUiState
 private fun ExpenseHistoryLoadingPreview() {
     SplitStayTheme {
         ExpenseHistoryScreen(
-            uiState = ExpenseHistoryUiState(isLoading = true)
+            uiState = ExpenseHistoryUiState(isLoading = true),
+            householdName = "Kupondole Flat",
+            userInitials = "AS"
         )
     }
 }
@@ -24,7 +26,9 @@ private fun ExpenseHistoryEmptyPreview() {
             uiState = ExpenseHistoryUiState(
                 isLoading = false,
                 expenses = emptyList()
-            )
+            ),
+            householdName = "Kupondole Flat",
+            userInitials = "AS"
         )
     }
 }
@@ -37,7 +41,9 @@ private fun ExpenseHistoryErrorPreview() {
             uiState = ExpenseHistoryUiState(
                 isLoading = false,
                 errorMessage = "Couldn't load expenses. Check your connection and try again."
-            )
+            ),
+            householdName = "Kupondole Flat",
+            userInitials = "AS"
         )
     }
 }
@@ -49,32 +55,51 @@ private fun ExpenseHistoryDataPreview() {
         ExpenseHistoryScreen(
             uiState = ExpenseHistoryUiState(
                 isLoading = false,
-                hasMore = true,
+                hasMore = false,
                 expenses = listOf(
                     ExpenseHistoryRowUi(
                         id = "e1",
-                        title = "Monthly Internet Bill",
-                        formattedAmount = "NPR 1,500.00",
-                        payerName = "Aayush",
-                        formattedDateTime = "Dec 3, 2026 · 7:15 PM",
-                        canEdit = true
+                        title = "March rent",
+                        formattedAmount = "NPR 18,000",
+                        payerName = "Priya",
+                        formattedDateTime = "Today"
                     ),
                     ExpenseHistoryRowUi(
                         id = "e2",
-                        title = "Groceries & Drinking Water",
-                        formattedAmount = "NPR 840.50",
-                        payerName = "Bikash",
-                        formattedDateTime = "Dec 2, 2026 · 5:42 PM"
+                        title = "WorldLink internet",
+                        formattedAmount = "NPR 1,500",
+                        payerName = "Suman",
+                        formattedDateTime = "Yesterday"
                     ),
                     ExpenseHistoryRowUi(
                         id = "e3",
-                        title = "Electricity & Waste",
-                        formattedAmount = "NPR 2,120.00",
-                        payerName = "Chhavi",
-                        formattedDateTime = "Nov 30, 2026 · 10:08 AM"
+                        title = "Bhat-Bhateni groceries",
+                        formattedAmount = "NPR 3,240",
+                        payerName = "You",
+                        formattedDateTime = "2 Mar",
+                        canEdit = true
+                    ),
+                    ExpenseHistoryRowUi(
+                        id = "e4",
+                        title = "NEA electricity",
+                        formattedAmount = "NPR 2,180",
+                        payerName = "Anish",
+                        formattedDateTime = "28 Feb"
                     )
                 )
-            )
+            ),
+            householdName = "Kupondole Flat",
+            userInitials = "AS",
+            hasUnreadNotifications = true,
+            rowStatus = { row ->
+                when (row.id) {
+                    "e1" -> ExpenseRowStatus("You owe NPR 4,500", ExpenseRowStatus.Kind.OWE)
+                    "e2" -> ExpenseRowStatus("You owe NPR 375", ExpenseRowStatus.Kind.OWE)
+                    "e3" -> ExpenseRowStatus("You are owed NPR 2,430", ExpenseRowStatus.Kind.OWED)
+                    "e4" -> ExpenseRowStatus("Settled", ExpenseRowStatus.Kind.SETTLED)
+                    else -> null
+                }
+            }
         )
     }
 }

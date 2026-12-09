@@ -6,12 +6,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.navigation.AppNavigator
+import com.softwarica.splitstay.repository.HouseholdDetailsRepository
+import com.softwarica.splitstay.repository.SupabaseClientProvider
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
+import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
+import io.github.jan.supabase.auth.auth
 
 class ExpenseHistoryActivity : ComponentActivity() {
 
@@ -41,26 +54,29 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     }
                 }
 
+                var expenseDeletedSignal by remember { mutableIntStateOf(0) }
                 val deleteExpenseLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartActivityForResult()
                 ) { result ->
                     if (result.resultCode == RESULT_OK) {
-                        expenseUpdatedSignal++
+                        expenseDeletedSignal++
                     }
                 }
 
-                ExpenseHistoryRoute(
+                ExpenseHistoryActivityRoute(
                     householdId = householdId,
                     expenseAddedSignal = expenseAddedSignal,
                     expenseUpdatedSignal = expenseUpdatedSignal,
-                    onBackClick = { finish() },
-                    onAddExpenseClick = { id ->
+                    expenseDeletedSignal = expenseDeletedSignal,
+                    // The settings icon next to the bell opens Household details.
+                    onSettingsClick = { AppNavigator.toHouseholdDetails(this, householdId) },
+                    onAddExpenseClick = { id: String ->
                         addExpenseLauncher.launch(AppNavigator.addExpenseIntent(this, id))
                     },
-                    onExpenseClick = { hId, eId ->
+                    onExpenseClick = { hId: String, eId: String ->
                         editExpenseLauncher.launch(AppNavigator.editExpenseIntent(this, hId, eId))
                     },
-                    onDeleteExpenseClick = { hId, eId ->
+                    onDeleteExpenseClick = { hId: String, eId: String ->
                         deleteExpenseLauncher.launch(AppNavigator.deleteExpenseIntent(this, hId, eId))
                     }
                 )
@@ -68,3 +84,105 @@ class ExpenseHistoryActivity : ComponentActivity() {
         }
     }
 }
+
+@Composable
+private fun ExpenseHistoryActivityRoute(
+    householdId: String,
+    expenseAddedSignal: Int = 0,
+    expenseUpdatedSignal: Int = 0,
+    expenseDeletedSignal: Int = 0,
+    onSettingsClick: () -> Unit = {},
+    onAddExpenseClick: (String) -> Unit = {},
+    onExpenseClick: (String, String) -> Unit = { _, _ -> },
+    onDeleteExpenseClick: (String, String) -> Unit = { _, _ -> }
+) {
+    val viewModel: ExpenseHistoryViewModel = viewModel(
+        factory = ExpenseHistoryViewModel.Factory(householdId)
+    )
+    val uiState by viewModel.uiState.collectAsState()
+
+
+    val detailsRepo = remember { HouseholdDetailsRepository() }
+    var householdName by remember { mutableStateOf("") }
+    var userInitials by remember { mutableStateOf("") }
+    var headerRefreshKey by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(householdId, headerRefreshKey) {
+        detailsRepo.getHouseholdDetails(householdId).onSuccess { details ->
+            householdName = details.name
+            val myId = detailsRepo.currentUserId()
+            val myName = details.members.firstOrNull { it.userId == myId }?.name
+            userInitials = initialsFor(myName).ifBlank { emailInitial() }
+        }
+    }
+
+    LaunchedEffect(expenseAddedSignal) {
+        if (expenseAddedSignal > 0) {
+            viewModel.onExpenseAdded()
+        }
+    }
+
+    LaunchedEffect(expenseUpdatedSignal) {
+        if (expenseUpdatedSignal > 0) {
+            viewModel.onExpenseUpdated()
+        }
+    }
+
+    LaunchedEffect(expenseDeletedSignal) {
+        if (expenseDeletedSignal > 0) {
+            viewModel.onExpenseDeleted()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasResumedOnce by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasResumedOnce) {
+                    viewModel.onResumeRefresh()
+
+                    headerRefreshKey++
+                } else {
+                    hasResumedOnce = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    ExpenseHistoryScreen(
+        uiState = uiState,
+        householdName = householdName,
+        userInitials = userInitials,
+        onSettingsClick = onSettingsClick,
+        onReloadClick = { viewModel.reload() },
+        onRetryClick = { viewModel.reload() },
+        onLoadMore = viewModel::loadMore,
+        onRetryLoadMoreClick = viewModel::retryLoadMore,
+        onAddExpenseClick = { onAddExpenseClick(householdId) },
+        onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
+        onDeleteClick = { expenseId -> onDeleteExpenseClick(householdId, expenseId) },
+        onSnackbarShown = viewModel::onSnackbarMessageShown
+    )
+}
+
+private fun initialsFor(name: String?): String {
+    val clean = name?.trim().orEmpty()
+    if (clean.isEmpty() || clean.equals("Unknown", ignoreCase = true)) return ""
+    return clean.split(Regex("\\s+"))
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+}
+
+private fun emailInitial(): String =
+    SupabaseClientProvider.client.auth.currentUserOrNull()
+        ?.email
+        ?.firstOrNull()
+        ?.uppercaseChar()
+        ?.toString()
+        .orEmpty()
