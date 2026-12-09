@@ -84,6 +84,11 @@ class EditExpenseViewModel(
                     val amountText = formatEditableAmount(data.expense.amount)
                     val activeMemberIds = data.members.map { it.userId }.toSet()
                     val selectedIds = data.participantUserIds.filter { it in activeMemberIds }.toSet()
+                    val splitPreview = computeExpenseSplitPreview(
+                        amountText = amountText,
+                        members = data.members,
+                        selectedIds = selectedIds
+                    )
 
                     _uiState.update { state ->
                         state.copy(
@@ -98,11 +103,8 @@ class EditExpenseViewModel(
                             amountText = amountText,
                             members = data.members,
                             selectedParticipantIds = selectedIds,
-                            participantShares = computeExpenseSharePreview(
-                                amountText = amountText,
-                                members = data.members,
-                                selectedIds = selectedIds
-                            ),
+                            participantShares = splitPreview.sharesByUserId,
+                            sharesTotalSummary = splitPreview.totalSummary,
                             titleError = null,
                             amountError = null,
                             participantsError = null,
@@ -156,15 +158,17 @@ class EditExpenseViewModel(
     fun onAmountChange(amountText: String) {
         _uiState.update { current ->
             if (current.isSaving || current.isLoading || current.isReloading) return@update current
+            val splitPreview = computeExpenseSplitPreview(
+                amountText = amountText,
+                members = current.members,
+                selectedIds = current.selectedParticipantIds
+            )
             current.copy(
                 amountText = amountText,
                 amountError = null,
                 submitError = if (current.isStaleConflict) current.submitError else null,
-                participantShares = computeExpenseSharePreview(
-                    amountText = amountText,
-                    members = current.members,
-                    selectedIds = current.selectedParticipantIds
-                )
+                participantShares = splitPreview.sharesByUserId,
+                sharesTotalSummary = splitPreview.totalSummary
             )
         }
     }
@@ -193,15 +197,17 @@ class EditExpenseViewModel(
         _uiState.update { current ->
             if (current.isSaving || current.isLoading || current.isReloading) return@update current
             val updatedIds = transform(current)
+            val splitPreview = computeExpenseSplitPreview(
+                amountText = current.amountText,
+                members = current.members,
+                selectedIds = updatedIds
+            )
             current.copy(
                 selectedParticipantIds = updatedIds,
                 participantsError = null,
                 submitError = if (current.isStaleConflict) current.submitError else null,
-                participantShares = computeExpenseSharePreview(
-                    amountText = current.amountText,
-                    members = current.members,
-                    selectedIds = updatedIds
-                )
+                participantShares = splitPreview.sharesByUserId,
+                sharesTotalSummary = splitPreview.totalSummary
             )
         }
     }
@@ -213,10 +219,10 @@ class EditExpenseViewModel(
         val titleError = validateExpenseTitle(state.title)
         val amountResult = validateAndParseExpenseAmount(state.amountText)
         val amountError = amountResult.error
-        val orderedParticipants = state.members
-            .map { it.userId }
-            .filter { it in state.selectedParticipantIds }
-            .distinct()
+        val orderedParticipants = sortExpenseParticipants(
+            members = state.members,
+            selectedIds = state.selectedParticipantIds
+        ).map { it.userId }
         val participantsError = if (orderedParticipants.isEmpty()) {
             "Select at least 1 participant"
         } else {

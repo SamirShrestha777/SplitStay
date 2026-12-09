@@ -38,7 +38,55 @@ private fun AddExpenseFormPreview() {
                     "u1" to "NPR 333.34",
                     "u2" to "NPR 333.33",
                     "u3" to "NPR 333.33"
-                )
+                ),
+                sharesTotalSummary = "Shares add up to NPR 1000.00"
+            )
+        )
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun AddExpenseUnevenSplitPreview() {
+    SplitStayTheme {
+        AddExpenseScreen(
+            uiState = AddExpenseUiState(
+                isLoadingMembers = false,
+                householdName = "Roommates KTM",
+                currentUserId = "u1",
+                payerName = "Aayush (You)",
+                title = "Snacks",
+                amountText = "100.01",
+                members = listOf(
+                    HouseholdMember(
+                        householdId = "1",
+                        userId = "u1",
+                        role = "owner",
+                        joinedAt = "2026-12-03T10:00:00Z",
+                        name = "Aayush"
+                    ),
+                    HouseholdMember(
+                        householdId = "1",
+                        userId = "u2",
+                        role = "member",
+                        joinedAt = "2026-12-01T10:00:00Z",
+                        name = "Bikash"
+                    ),
+                    HouseholdMember(
+                        householdId = "1",
+                        userId = "u3",
+                        role = "member",
+                        joinedAt = "2026-12-02T10:00:00Z",
+                        name = "Chhavi"
+                    )
+                ),
+                selectedParticipantIds = setOf("u1", "u2", "u3"),
+                participantShares = mapOf(
+                    "u1" to "NPR 33.33",
+                    "u2" to "NPR 33.34",
+                    "u3" to "NPR 33.34"
+                ),
+                sharesTotalSummary = "Shares add up to NPR 100.01"
             )
         )
     }
@@ -68,7 +116,8 @@ private fun AddExpensePartialSelectionPayerExcludedPreview() {
                     "u2" to "NPR 500.00",
                     "u3" to "NPR 500.00",
                     "u4" to "Not included"
-                )
+                ),
+                sharesTotalSummary = "Shares add up to NPR 1000.00"
             )
         )
     }

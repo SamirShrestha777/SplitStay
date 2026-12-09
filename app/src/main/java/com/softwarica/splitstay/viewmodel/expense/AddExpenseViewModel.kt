@@ -3,7 +3,6 @@ package com.softwarica.splitstay.viewmodel.expense
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.softwarica.splitstay.model.HouseholdMember
 import com.softwarica.splitstay.repository.ExpenseError
 import com.softwarica.splitstay.repository.ExpenseRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +46,11 @@ class AddExpenseViewModel(
                     val allMemberIds = details.members.map { it.userId }.toSet()
 
                     _uiState.update { current ->
+                        val splitPreview = computeExpenseSplitPreview(
+                            amountText = current.amountText,
+                            members = details.members,
+                            selectedIds = allMemberIds
+                        )
                         current.copy(
                             isLoadingMembers = false,
                             loadError = null,
@@ -55,11 +59,8 @@ class AddExpenseViewModel(
                             payerName = payerName,
                             members = details.members,
                             selectedParticipantIds = allMemberIds,
-                            participantShares = computeSharePreview(
-                                amountText = current.amountText,
-                                members = details.members,
-                                selectedIds = allMemberIds
-                            )
+                            participantShares = splitPreview.sharesByUserId,
+                            sharesTotalSummary = splitPreview.totalSummary
                         )
                     }
                 },
@@ -87,15 +88,17 @@ class AddExpenseViewModel(
 
     fun onAmountChange(amountText: String) {
         _uiState.update { current ->
+            val splitPreview = computeExpenseSplitPreview(
+                amountText = amountText,
+                members = current.members,
+                selectedIds = current.selectedParticipantIds
+            )
             current.copy(
                 amountText = amountText,
                 amountError = null,
                 submitError = null,
-                participantShares = computeSharePreview(
-                    amountText = amountText,
-                    members = current.members,
-                    selectedIds = current.selectedParticipantIds
-                )
+                participantShares = splitPreview.sharesByUserId,
+                sharesTotalSummary = splitPreview.totalSummary
             )
         }
     }
@@ -124,15 +127,17 @@ class AddExpenseViewModel(
         _uiState.update { current ->
             if (current.isSaving || current.isLoadingMembers) return@update current
             val updatedIds = transform(current)
+            val splitPreview = computeExpenseSplitPreview(
+                amountText = current.amountText,
+                members = current.members,
+                selectedIds = updatedIds
+            )
             current.copy(
                 selectedParticipantIds = updatedIds,
                 participantsError = null,
                 submitError = null,
-                participantShares = computeSharePreview(
-                    amountText = current.amountText,
-                    members = current.members,
-                    selectedIds = updatedIds
-                )
+                participantShares = splitPreview.sharesByUserId,
+                sharesTotalSummary = splitPreview.totalSummary
             )
         }
     }
@@ -144,10 +149,10 @@ class AddExpenseViewModel(
         val titleError = validateTitle(state.title)
         val amountResult = validateAndParseAmount(state.amountText)
         val amountError = amountResult.error
-        val orderedParticipants = state.members
-            .map { it.userId }
-            .filter { it in state.selectedParticipantIds }
-            .distinct()
+        val orderedParticipants = sortExpenseParticipants(
+            members = state.members,
+            selectedIds = state.selectedParticipantIds
+        ).map { it.userId }
         val participantsError = if (orderedParticipants.isEmpty()) {
             "Select at least 1 participant"
         } else {
@@ -229,41 +234,6 @@ class AddExpenseViewModel(
             return AmountValidation(null, "Amount exceeds the maximum allowed")
         }
         return AmountValidation(parsed, null)
-    }
-
-    /**
-     * Computes exact equal shares in paisa (1/100 NPR), matching the server's `add_expense` RPC:
-     * any rounding remainder is assigned to the first selected participant.
-     */
-    private fun computeSharePreview(
-        amountText: String,
-        members: List<HouseholdMember>,
-        selectedIds: Set<String>
-    ): Map<String, String> {
-        val parsed = validateAndParseAmount(amountText).value
-        val orderedSelected = members
-            .filter { it.userId in selectedIds }
-            .distinctBy { it.userId }
-
-        if (parsed == null || orderedSelected.isEmpty()) {
-            return members.associate { member ->
-                member.userId to if (member.userId in selectedIds) "NPR 0.00" else "Not included"
-            }
-        }
-
-        val totalPaisa = parsed.movePointRight(2).longValueExact()
-        val count = orderedSelected.size.toLong()
-        val basePaisa = totalPaisa / count
-        val remainder = totalPaisa % count
-
-        val selectedShares = orderedSelected.mapIndexed { index, member ->
-            val sharePaisa = if (index == 0) basePaisa + remainder else basePaisa
-            member.userId to formatNpr(sharePaisa)
-        }.toMap()
-
-        return members.associate { member ->
-            member.userId to (selectedShares[member.userId] ?: "Not included")
-        }
     }
 
     private fun formatNpr(paisa: Long): String {

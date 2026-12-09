@@ -472,6 +472,11 @@ fun EditExpenseScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                     }
 
+                    val sharesTotalSummary = uiState.sharesTotalSummary
+                    if (sharesTotalSummary != null) {
+                        ExpenseSharesTotalNote(summary = sharesTotalSummary)
+                    }
+
                     // ── Stale conflict banner or generic submit error ───────────
                     if (uiState.isStaleConflict) {
                         Spacer(modifier = Modifier.height(12.dp))
