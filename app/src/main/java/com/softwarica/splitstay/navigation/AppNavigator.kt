@@ -16,6 +16,7 @@ import com.softwarica.splitstay.view.login.LoginUIActivity
 import com.softwarica.splitstay.view.login.WelcomeUIActivity
 import com.softwarica.splitstay.view.register.RegisterUIActivity
 import com.softwarica.splitstay.view.verifyemail.VerifyEmailActivity
+import com.softwarica.splitstay.view.repayment.RepaymentHistoryActivity
 
 object AppNavigator {
 
@@ -153,6 +154,28 @@ object AppNavigator {
         // back from Household details), instead of stacking a second copy on top.
         context.startActivity(
             expenseHistoryIntent(context, householdId).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        )
+        finishIfNeeded(context, finishCurrent)
+    }
+
+    fun repaymentHistoryIntent(
+        context: Context,
+        householdId: String
+    ): Intent = Intent(context, RepaymentHistoryActivity::class.java).apply {
+        putExtra("HOUSEHOLD_ID", householdId)
+    }
+
+
+    fun toRepaymentHistory(
+        context: Context,
+        householdId: String,
+        finishCurrent: Boolean = false
+    ) {
+
+        context.startActivity(
+            repaymentHistoryIntent(context, householdId).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
         )

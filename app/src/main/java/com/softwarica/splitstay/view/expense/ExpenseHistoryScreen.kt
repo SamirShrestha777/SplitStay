@@ -560,8 +560,7 @@ fun ExpenseHistoryScreen(
             ExpenseBottomBar(
                 selected = ExpenseBottomTab.EXPENSES,
                 onTabClick = { tab ->
-                    // Overview no longer opens Household details (that lives behind the settings
-                    // icon). Tabs without a screen yet are forwarded to onBottomNavClick.
+
                     if (tab != ExpenseBottomTab.EXPENSES) onBottomNavClick(tab)
                 }
             )

@@ -105,6 +105,19 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Notifications  -->
+        <activity
+            android:name=".view.notification.NotificationsActivity"
+            android:exported="false" />
+
+        <!-- View Repayments -->
+        <activity
+            android:name=".view.repayment.RepaymentHistoryActivity"
+            android:exported="false"
+            android:label="@string/title_activity_repayment_history"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Main Activity (router, opened internally; no deep-link filter) -->
         <activity
             android:name=".MainActivity"

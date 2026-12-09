@@ -2,10 +2,13 @@ package com.softwarica.splitstay.view.expense
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -23,6 +27,7 @@ import com.softwarica.splitstay.navigation.AppNavigator
 import com.softwarica.splitstay.repository.HouseholdDetailsRepository
 import com.softwarica.splitstay.repository.SupabaseClientProvider
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
+import com.softwarica.splitstay.view.notification.NotificationPopupHost
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
 import io.github.jan.supabase.auth.auth
 
@@ -68,16 +73,35 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     expenseAddedSignal = expenseAddedSignal,
                     expenseUpdatedSignal = expenseUpdatedSignal,
                     expenseDeletedSignal = expenseDeletedSignal,
-                    // The settings icon next to the bell opens Household details.
-                    onSettingsClick = { AppNavigator.toHouseholdDetails(this, householdId) },
+
+                    onSettingsClick = {
+                        AppNavigator.toHouseholdDetails(this@ExpenseHistoryActivity, householdId)
+                    },
+
                     onAddExpenseClick = { id: String ->
-                        addExpenseLauncher.launch(AppNavigator.addExpenseIntent(this, id))
+                        addExpenseLauncher.launch(
+                            AppNavigator.addExpenseIntent(this@ExpenseHistoryActivity, id)
+                        )
                     },
                     onExpenseClick = { hId: String, eId: String ->
-                        editExpenseLauncher.launch(AppNavigator.editExpenseIntent(this, hId, eId))
+                        editExpenseLauncher.launch(
+                            AppNavigator.editExpenseIntent(this@ExpenseHistoryActivity, hId, eId)
+                        )
                     },
                     onDeleteExpenseClick = { hId: String, eId: String ->
-                        deleteExpenseLauncher.launch(AppNavigator.deleteExpenseIntent(this, hId, eId))
+                        deleteExpenseLauncher.launch(
+                            AppNavigator.deleteExpenseIntent(this@ExpenseHistoryActivity, hId, eId)
+                        )
+                    },
+                    onBottomNavClick = { tab ->
+                        when (tab) {
+                            ExpenseBottomTab.REPAYMENTS ->
+                                AppNavigator.toRepaymentHistory(
+                                    this@ExpenseHistoryActivity,
+                                    householdId
+                                )
+                            else -> Unit // Overview / Budgets when those screens exist
+                        }
                     }
                 )
             }
@@ -94,18 +118,25 @@ private fun ExpenseHistoryActivityRoute(
     onSettingsClick: () -> Unit = {},
     onAddExpenseClick: (String) -> Unit = {},
     onExpenseClick: (String, String) -> Unit = { _, _ -> },
-    onDeleteExpenseClick: (String, String) -> Unit = { _, _ -> }
+    onDeleteExpenseClick: (String, String) -> Unit = { _, _ -> },
+    onBottomNavClick: (ExpenseBottomTab) -> Unit = {}
 ) {
     val viewModel: ExpenseHistoryViewModel = viewModel(
         factory = ExpenseHistoryViewModel.Factory(householdId)
     )
     val uiState by viewModel.uiState.collectAsState()
 
-
     val detailsRepo = remember { HouseholdDetailsRepository() }
     var householdName by remember { mutableStateOf("") }
     var userInitials by remember { mutableStateOf("") }
     var headerRefreshKey by remember { mutableIntStateOf(0) }
+
+    // Notification popup is an overlay; its data comes from the shared NotificationsViewModel.
+    var showNotifications by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showNotifications) {
+        showNotifications = false
+    }
 
     LaunchedEffect(householdId, headerRefreshKey) {
         detailsRepo.getHouseholdDetails(householdId).onSuccess { details ->
@@ -141,7 +172,6 @@ private fun ExpenseHistoryActivityRoute(
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (hasResumedOnce) {
                     viewModel.onResumeRefresh()
-
                     headerRefreshKey++
                 } else {
                     hasResumedOnce = true
@@ -154,20 +184,31 @@ private fun ExpenseHistoryActivityRoute(
         }
     }
 
-    ExpenseHistoryScreen(
-        uiState = uiState,
-        householdName = householdName,
-        userInitials = userInitials,
-        onSettingsClick = onSettingsClick,
-        onReloadClick = { viewModel.reload() },
-        onRetryClick = { viewModel.reload() },
-        onLoadMore = viewModel::loadMore,
-        onRetryLoadMoreClick = viewModel::retryLoadMore,
-        onAddExpenseClick = { onAddExpenseClick(householdId) },
-        onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
-        onDeleteClick = { expenseId -> onDeleteExpenseClick(householdId, expenseId) },
-        onSnackbarShown = viewModel::onSnackbarMessageShown
-    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        ExpenseHistoryScreen(
+            uiState = uiState,
+            householdName = householdName,
+            userInitials = userInitials,
+            onSettingsClick = onSettingsClick,
+            onReloadClick = { viewModel.reload() },
+            onNotificationsClick = { showNotifications = !showNotifications },
+            onRetryClick = { viewModel.reload() },
+            onLoadMore = viewModel::loadMore,
+            onRetryLoadMoreClick = viewModel::retryLoadMore,
+            onAddExpenseClick = { onAddExpenseClick(householdId) },
+            onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
+            onDeleteClick = { expenseId -> onDeleteExpenseClick(householdId, expenseId) },
+            onBottomNavClick = onBottomNavClick,
+            onSnackbarShown = viewModel::onSnackbarMessageShown
+        )
+
+        if (showNotifications) {
+            NotificationPopupHost(
+                householdId = householdId,
+                onDismiss = { showNotifications = false }
+            )
+        }
+    }
 }
 
 private fun initialsFor(name: String?): String {
