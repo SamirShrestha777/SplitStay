@@ -13,10 +13,6 @@ import androidx.compose.runtime.setValue
 import com.softwarica.splitstay.navigation.AppNavigator
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
 
-/**
- * Activity that hosts the Expense History screen for a household.
- * Receives the household ID via Intent extra "HOUSEHOLD_ID".
- */
 class ExpenseHistoryActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +41,14 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     }
                 }
 
+                val deleteExpenseLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    if (result.resultCode == RESULT_OK) {
+                        expenseUpdatedSignal++
+                    }
+                }
+
                 ExpenseHistoryRoute(
                     householdId = householdId,
                     expenseAddedSignal = expenseAddedSignal,
@@ -55,6 +59,9 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     },
                     onExpenseClick = { hId, eId ->
                         editExpenseLauncher.launch(AppNavigator.editExpenseIntent(this, hId, eId))
+                    },
+                    onDeleteExpenseClick = { hId, eId ->
+                        deleteExpenseLauncher.launch(AppNavigator.deleteExpenseIntent(this, hId, eId))
                     }
                 )
             }

@@ -1,8 +1,11 @@
 package com.softwarica.splitstay.view.expense
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,47 +15,62 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.view.household.CardBackground
 import com.softwarica.splitstay.view.household.ErrorRed
@@ -61,496 +79,514 @@ import com.softwarica.splitstay.view.household.PrimaryGreen
 import com.softwarica.splitstay.view.household.ScreenBackground
 import com.softwarica.splitstay.view.household.SubtitleGray
 import com.softwarica.splitstay.view.household.TitleColor
-import com.softwarica.splitstay.viewmodel.expense.EditExpenseUiState
-import com.softwarica.splitstay.viewmodel.expense.EditExpenseViewModel
-
-// ── Route (stateful wrapper) ───────────────────────────────────────────────────
+import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryRowUi
+import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryUiState
+import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
 
 @Composable
-fun EditExpenseRoute(
+fun ExpenseHistoryRoute(
     householdId: String,
-    expenseId: String,
+    expenseAddedSignal: Int = 0,
+    expenseUpdatedSignal: Int = 0,
     onBackClick: () -> Unit = {},
-    onSaved: () -> Unit = {}
+    onAddExpenseClick: (String) -> Unit = {},
+    onExpenseClick: (String, String) -> Unit = { _, _ -> },
+    onDeleteExpenseClick: (String, String) -> Unit = { _, _ -> }
 ) {
-    val viewModel: EditExpenseViewModel = viewModel(
-        factory = EditExpenseViewModel.Factory(
-            householdId = householdId,
-            expenseId = expenseId
-        )
+    val viewModel: ExpenseHistoryViewModel = viewModel(
+        factory = ExpenseHistoryViewModel.Factory(householdId)
     )
     val uiState by viewModel.uiState.collectAsState()
 
-    LaunchedEffect(uiState.isSaved) {
-        if (uiState.isSaved) {
-            onSaved()
+    LaunchedEffect(expenseAddedSignal) {
+        if (expenseAddedSignal > 0) {
+            viewModel.onExpenseAdded()
         }
     }
 
-    EditExpenseScreen(
+    LaunchedEffect(expenseUpdatedSignal) {
+        if (expenseUpdatedSignal > 0) {
+            viewModel.onExpenseUpdated()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasResumedOnce by remember { mutableStateOf(false) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasResumedOnce) {
+                    viewModel.onResumeRefresh()
+                } else {
+                    hasResumedOnce = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    ExpenseHistoryScreen(
         uiState = uiState,
-        onTitleChange = viewModel::onTitleChange,
-        onAmountChange = viewModel::onAmountChange,
-        onToggleParticipant = viewModel::onToggleParticipant,
-        onSelectAllParticipants = viewModel::onSelectAllParticipants,
-        onClearParticipants = viewModel::onClearParticipants,
-        onSaveClick = viewModel::onSaveClick,
-        onReloadClick = viewModel::reload,
-        onRetryClick = viewModel::retryLoad,
-        onBackClick = onBackClick
+        onBackClick = onBackClick,
+        onReloadClick = { viewModel.reload() },
+        onRetryClick = { viewModel.reload() },
+        onLoadMore = viewModel::loadMore,
+        onRetryLoadMoreClick = viewModel::retryLoadMore,
+        onAddExpenseClick = { onAddExpenseClick(householdId) },
+        onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
+        onDeleteClick = { expenseId -> onDeleteExpenseClick(householdId, expenseId) },
+        onSnackbarShown = viewModel::onSnackbarMessageShown
     )
 }
 
-// ── Screen (stateless) ─────────────────────────────────────────────────────────
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditExpenseScreen(
-    uiState: EditExpenseUiState,
-    onTitleChange: (String) -> Unit = {},
-    onAmountChange: (String) -> Unit = {},
-    onToggleParticipant: (String) -> Unit = {},
-    onSelectAllParticipants: () -> Unit = {},
-    onClearParticipants: () -> Unit = {},
-    onSaveClick: () -> Unit = {},
+fun ExpenseHistoryScreen(
+    uiState: ExpenseHistoryUiState,
+    onBackClick: () -> Unit = {},
     onReloadClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
-    onBackClick: () -> Unit = {}
+    onLoadMore: () -> Unit = {},
+    onRetryLoadMoreClick: () -> Unit = {},
+    onAddExpenseClick: () -> Unit = {},
+    onExpenseClick: (String) -> Unit = {},
+    onDeleteClick: (String) -> Unit = {},
+    onSnackbarShown: () -> Unit = {}
 ) {
-    val focusManager = LocalFocusManager.current
-    val inputsEnabled = !uiState.isSaving && !uiState.isReloading
+    val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = CardBackground,
-        unfocusedContainerColor = CardBackground,
-        errorContainerColor = CardBackground,
-        focusedBorderColor = PrimaryGreen,
-        unfocusedBorderColor = InputBorder,
-        errorBorderColor = ErrorRed,
-        focusedTextColor = TitleColor,
-        unfocusedTextColor = TitleColor
-    )
+    LaunchedEffect(uiState.snackbarMessage) {
+        val message = uiState.snackbarMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            onSnackbarShown()
+        }
+    }
 
-    Column(
+    val shouldLoadMore by remember(
+        uiState.hasMore,
+        uiState.isLoadingMore,
+        uiState.isRefreshing,
+        uiState.loadMoreError
+    ) {
+        derivedStateOf {
+            if (!uiState.hasMore ||
+                uiState.isLoadingMore ||
+                uiState.isRefreshing ||
+                uiState.loadMoreError != null
+            ) {
+                false
+            } else {
+                val layoutInfo = listState.layoutInfo
+                val totalItems = layoutInfo.totalItemsCount
+                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                totalItems > 0 && lastVisibleIndex >= totalItems - 5
+            }
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            onLoadMore()
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBackground)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
     ) {
-        // ── Top bar ─────────────────────────────────────────────────────────────
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            IconButton(
-                onClick = onBackClick,
-                enabled = inputsEnabled,
-                modifier = Modifier.size(40.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = TitleColor,
-                    modifier = Modifier.size(24.dp)
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = TitleColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Text(
+                    text = "Expense history",
+                    color = TitleColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp)
                 )
+
+                IconButton(
+                    onClick = onReloadClick,
+                    enabled = !uiState.isLoading && !uiState.isRefreshing,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    if (uiState.isRefreshing) {
+                        CircularProgressIndicator(
+                            color = PrimaryGreen,
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Reload",
+                            tint = PrimaryGreen,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             }
 
-            Text(
-                text = "Edit expense",
-                color = TitleColor,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 4.dp)
-            )
-        }
-
-        when {
-            uiState.isLoading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = PrimaryGreen,
-                        modifier = Modifier.size(40.dp),
-                        strokeWidth = 3.dp
-                    )
-                }
-            }
-
-            uiState.loadError != null -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = uiState.loadError,
-                            color = SubtitleGray,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onRetryClick,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryGreen,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text(
-                                text = "Retry",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            else -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                ) {
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // ── Title field ─────────────────────────────────────────────
-                    Text(
-                        text = "Title",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TitleColor
-                    )
-                    OutlinedTextField(
-                        value = uiState.title,
-                        onValueChange = onTitleChange,
-                        enabled = inputsEnabled,
-                        placeholder = {
-                            Text(
-                                "e.g. Internet bill, Groceries",
-                                fontSize = 14.sp,
-                                color = SubtitleGray.copy(alpha = 0.6f)
-                            )
-                        },
-                        textStyle = TextStyle(fontSize = 15.sp, color = TitleColor),
-                        isError = uiState.titleError != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        keyboardActions = KeyboardActions(
-                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                        ),
-                        colors = fieldColors
-                    )
-                    if (uiState.titleError != null) {
-                        Text(
-                            text = uiState.titleError,
-                            color = ErrorRed,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // ── Amount field (NPR) ──────────────────────────────────────
-                    Text(
-                        text = "Amount (NPR)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TitleColor
-                    )
-                    OutlinedTextField(
-                        value = uiState.amountText,
-                        onValueChange = onAmountChange,
-                        enabled = inputsEnabled,
-                        prefix = {
-                            Text(
-                                text = "NPR ",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SubtitleGray
-                            )
-                        },
-                        placeholder = {
-                            Text(
-                                "0.00",
-                                fontSize = 14.sp,
-                                color = SubtitleGray.copy(alpha = 0.6f)
-                            )
-                        },
-                        textStyle = TextStyle(fontSize = 15.sp, color = TitleColor),
-                        isError = uiState.amountError != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { focusManager.clearFocus() }
-                        ),
-                        colors = fieldColors
-                    )
-                    if (uiState.amountError != null) {
-                        Text(
-                            text = uiState.amountError,
-                            color = ErrorRed,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // ── Paid by (read-only payer) ───────────────────────────────
-                    Text(
-                        text = "Paid by",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TitleColor
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(CardBackground)
-                            .border(
-                                width = 1.dp,
-                                color = InputBorder,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    .fillMaxWidth()
+            ) {
+                when {
+                    uiState.isLoading && uiState.expenses.isEmpty() -> {
                         Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .background(PrimaryGreen, CircleShape),
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = uiState.payerName.firstOrNull()?.uppercase() ?: "Y",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
+                            CircularProgressIndicator(
+                                color = PrimaryGreen,
+                                modifier = Modifier.size(40.dp),
+                                strokeWidth = 3.dp
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = uiState.payerName,
-                            color = TitleColor,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
+                    }
+
+                    uiState.errorMessage != null && uiState.expenses.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = uiState.errorMessage,
+                                    color = SubtitleGray,
+                                    fontSize = 15.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 32.dp)
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Button(
+                                    onClick = onRetryClick,
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PrimaryGreen,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Retry",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    uiState.expenses.isEmpty() -> {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(PrimaryGreen.copy(alpha = 0.1f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = 24.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Payer",
-                                color = PrimaryGreen,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // ── Split between header ────────────────────────────────────
-                    val allSelected = uiState.members.isNotEmpty() &&
-                        uiState.selectedParticipantIds.size == uiState.members.size
-                    val noneSelected = uiState.selectedParticipantIds.isEmpty()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SPLIT BETWEEN",
-                                color = PrimaryGreen,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${uiState.selectedParticipantIds.size} selected · Equal split",
-                                color = SubtitleGray,
-                                fontSize = 12.sp
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            TextButton(
-                                onClick = onSelectAllParticipants,
-                                enabled = inputsEnabled && !allSelected,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(CardBackground)
+                                    .border(
+                                        width = 1.dp,
+                                        color = InputBorder,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(horizontal = 24.dp, vertical = 28.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .background(
+                                            color = PrimaryGreen.copy(alpha = 0.1f),
+                                            shape = CircleShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = PrimaryGreen,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = "Select all",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (inputsEnabled && !allSelected) {
-                                        PrimaryGreen
-                                    } else {
-                                        SubtitleGray.copy(alpha = 0.5f)
-                                    }
+                                    text = "No expenses yet",
+                                    color = TitleColor,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
                                 )
-                            }
-
-                            TextButton(
-                                onClick = onClearParticipants,
-                                enabled = inputsEnabled && !noneSelected,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Clear",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (inputsEnabled && !noneSelected) {
-                                        PrimaryGreen
-                                    } else {
-                                        SubtitleGray.copy(alpha = 0.5f)
-                                    }
+                                    text = "Shared household expenses will show up here newest first.",
+                                    color = SubtitleGray,
+                                    fontSize = 14.sp,
+                                    textAlign = TextAlign.Center
                                 )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                Button(
+                                    onClick = onAddExpenseClick,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PrimaryGreen,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Add expense",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
 
-                    if (uiState.participantsError != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = uiState.participantsError,
-                            color = ErrorRed,
-                            fontSize = 12.sp
-                        )
+                    else -> {
+                        PullToRefreshBox(
+                            isRefreshing = uiState.isRefreshing,
+                            onRefresh = onReloadClick,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScrollbar(
+                                        state = listState,
+                                        color = PrimaryGreen.copy(alpha = 0.6f)
+                                    ),
+                                contentPadding = PaddingValues(
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    top = 8.dp,
+                                    bottom = 16.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(
+                                    items = uiState.expenses,
+                                    key = { it.id }
+                                ) { expense ->
+                                    ExpenseHistoryRow(
+                                        item = expense,
+                                        onClick = { onExpenseClick(expense.id) },
+                                        onDeleteClick = { onDeleteClick(expense.id) }
+                                    )
+                                }
+
+                                if (uiState.isLoadingMore) {
+                                    item(key = "loading_more") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 12.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = PrimaryGreen,
+                                                modifier = Modifier.size(24.dp),
+                                                strokeWidth = 2.5.dp
+                                            )
+                                        }
+                                    }
+                                } else if (uiState.loadMoreError != null) {
+                                    item(key = "load_more_error") {
+                                        LoadMoreErrorFooter(
+                                            message = uiState.loadMoreError,
+                                            onRetryClick = onRetryLoadMoreClick
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // ── Participant checklist + live share preview ──────────────
-                    uiState.members.forEach { member ->
-                        val isSelected = member.userId in uiState.selectedParticipantIds
-                        val isCurrentUser =
-                            uiState.currentUserId != null && member.userId == uiState.currentUserId
-                        val shareLabel = uiState.participantShares[member.userId] ?: "NPR 0.00"
-                        ParticipantShareRow(
-                            member = member,
-                            isCurrentUser = isCurrentUser,
-                            isSelected = isSelected,
-                            shareLabel = shareLabel,
-                            enabled = inputsEnabled,
-                            onToggle = { onToggleParticipant(member.userId) }
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    val sharesTotalSummary = uiState.sharesTotalSummary
-                    if (sharesTotalSummary != null) {
-                        ExpenseSharesTotalNote(summary = sharesTotalSummary)
-                    }
-
-                    // ── Stale conflict banner or generic submit error ───────────
-                    if (uiState.isStaleConflict) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        StaleConflictBanner(
-                            message = uiState.submitError
-                                ?: "Someone else updated this expense. Reload to see the latest.",
-                            isReloading = uiState.isReloading,
-                            onReloadClick = onReloadClick
-                        )
-                    } else if (uiState.submitError != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = uiState.submitError,
-                            color = ErrorRed,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // ── Save changes button ─────────────────────────────────────
+            if (uiState.expenses.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ScreenBackground)
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                ) {
                     Button(
-                        onClick = onSaveClick,
-                        enabled = !uiState.isSaving && !uiState.isReloading && !uiState.isStaleConflict,
+                        onClick = onAddExpenseClick,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PrimaryGreen,
-                            contentColor = Color.White,
-                            disabledContainerColor = PrimaryGreen.copy(alpha = 0.5f),
-                            disabledContentColor = Color.White.copy(alpha = 0.7f)
-                        )
-                    ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = "Save changes",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // ── Cancel button ───────────────────────────────────────────
-                    OutlinedButton(
-                        onClick = onBackClick,
-                        enabled = inputsEnabled,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (inputsEnabled) PrimaryGreen else PrimaryGreen.copy(alpha = 0.4f)
+                            contentColor = Color.White
                         )
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = "Add expense",
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (inputsEnabled) PrimaryGreen else PrimaryGreen.copy(alpha = 0.4f)
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                }
+            }
+        }
 
-                    Spacer(modifier = Modifier.height(32.dp))
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 80.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = TitleColor,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpenseHistoryRow(
+    item: ExpenseHistoryRowUi,
+    onClick: () -> Unit = {},
+    onDeleteClick: () -> Unit = {}
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardBackground)
+            .border(
+                width = 1.dp,
+                color = InputBorder,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .then(
+                if (item.canEdit) Modifier.clickable(onClick = onClick) else Modifier
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(
+                    color = PrimaryGreen.copy(alpha = 0.1f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+                contentDescription = null,
+                tint = PrimaryGreen,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                color = TitleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "Paid by ${item.payerName}",
+                color = SubtitleGray,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = item.formattedDateTime,
+                color = SubtitleGray,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = item.formattedAmount,
+                color = TitleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.End,
+                maxLines = 1
+            )
+            if (item.canEdit) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Edit expense",
+                        tint = PrimaryGreen,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Delete expense",
+                        tint = ErrorRed,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onDeleteClick)
+                    )
                 }
             }
         }
@@ -558,10 +594,9 @@ fun EditExpenseScreen(
 }
 
 @Composable
-private fun StaleConflictBanner(
+private fun LoadMoreErrorFooter(
     message: String,
-    isReloading: Boolean,
-    onReloadClick: () -> Unit
+    onRetryClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -570,41 +605,72 @@ private fun StaleConflictBanner(
             .background(CardBackground)
             .border(
                 width = 1.dp,
-                color = ErrorRed.copy(alpha = 0.45f),
+                color = ErrorRed.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(14.dp)
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = message,
             color = ErrorRed,
             fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(10.dp))
         OutlinedButton(
-            onClick = onReloadClick,
-            enabled = !isReloading,
+            onClick = onRetryClick,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, PrimaryGreen),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            if (isReloading) {
-                CircularProgressIndicator(
-                    color = PrimaryGreen,
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Text(
-                    text = "Reload",
-                    color = PrimaryGreen,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            Text(
+                text = "Retry",
+                color = PrimaryGreen,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+private fun Modifier.verticalScrollbar(
+    state: LazyListState,
+    width: Dp = 4.dp,
+    color: Color = Color.Gray.copy(alpha = 0.7f)
+): Modifier = composed {
+    val scrolling = state.isScrollInProgress
+    val alpha by animateFloatAsState(
+        targetValue = if (scrolling) 1f else 0f,
+        animationSpec = tween(durationMillis = if (scrolling) 100 else 600),
+        label = "scrollbarAlpha"
+    )
+
+    drawWithContent {
+        drawContent()
+
+        val info = state.layoutInfo
+        val total = info.totalItemsCount
+        val visible = info.visibleItemsInfo
+
+        if (alpha > 0f && total > 0 && visible.isNotEmpty() && visible.size < total) {
+            val viewport = size.height
+            val avgItem = visible.sumOf { it.size }.toFloat() / visible.size
+            val content = avgItem * total
+            val offset = state.firstVisibleItemIndex * avgItem +
+                    state.firstVisibleItemScrollOffset
+
+            val thumbHeight = (viewport / content * viewport).coerceAtLeast(24.dp.toPx())
+            val thumbTop = (offset / content * viewport)
+                .coerceIn(0f, viewport - thumbHeight)
+
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(size.width - width.toPx() - 2.dp.toPx(), thumbTop),
+                size = Size(width.toPx(), thumbHeight),
+                cornerRadius = CornerRadius(width.toPx() / 2),
+                alpha = alpha
+            )
         }
     }
 }

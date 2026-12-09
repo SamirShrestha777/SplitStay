@@ -56,7 +56,8 @@ private fun ExpenseHistoryDataPreview() {
                         title = "Monthly Internet Bill",
                         formattedAmount = "NPR 1,500.00",
                         payerName = "Aayush",
-                        formattedDateTime = "Dec 3, 2026 · 7:15 PM"
+                        formattedDateTime = "Dec 3, 2026 · 7:15 PM",
+                        canEdit = true
                     ),
                     ExpenseHistoryRowUi(
                         id = "e2",
