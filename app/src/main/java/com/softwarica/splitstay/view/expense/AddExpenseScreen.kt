@@ -473,6 +473,11 @@ fun AddExpenseScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                     }
 
+                    val sharesTotalSummary = uiState.sharesTotalSummary
+                    if (sharesTotalSummary != null) {
+                        ExpenseSharesTotalNote(summary = sharesTotalSummary)
+                    }
+
                     if (uiState.submitError != null) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
@@ -621,4 +626,47 @@ internal fun ParticipantShareRow(
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
         )
     }
+}
+
+@Composable
+internal fun ExpenseSharesTotalNote(
+    summary: String,
+    modifier: Modifier = Modifier
+) {
+    val splitPrefix = "Shares add up to "
+    Text(
+        text = buildAnnotatedString {
+            if (summary.startsWith(splitPrefix)) {
+                withStyle(
+                    SpanStyle(
+                        color = ExpenseTitleColor,
+                        fontWeight = FontWeight.Medium
+                    )
+                ) {
+                    append(splitPrefix)
+                }
+                withStyle(
+                    SpanStyle(
+                        color = ExpensePrimaryGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                ) {
+                    append(summary.removePrefix(splitPrefix))
+                }
+            } else {
+                withStyle(
+                    SpanStyle(
+                        color = ExpenseTitleColor,
+                        fontWeight = FontWeight.Medium
+                    )
+                ) {
+                    append(summary)
+                }
+            }
+        },
+        fontSize = 13.sp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    )
 }

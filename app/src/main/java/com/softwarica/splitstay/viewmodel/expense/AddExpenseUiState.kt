@@ -16,6 +16,7 @@ data class AddExpenseUiState(
     val members: List<HouseholdMember> = emptyList(),
     val selectedParticipantIds: Set<String> = emptySet(),
     val participantShares: Map<String, String> = emptyMap(),
+    val sharesTotalSummary: String? = null,
     val titleError: String? = null,
     val amountError: String? = null,
     val participantsError: String? = null,

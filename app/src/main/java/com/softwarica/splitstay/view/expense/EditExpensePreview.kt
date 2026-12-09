@@ -54,7 +54,8 @@ private fun EditExpenseFormPreview() {
                     "u2" to "NPR 333.34",
                     "u3" to "NPR 333.33",
                     "u4" to "NPR 333.33"
-                )
+                ),
+                sharesTotalSummary = "Shares add up to NPR 1000.00"
             )
         )
     }
@@ -82,6 +83,7 @@ private fun EditExpenseStaleConflictPreview() {
                     "u1" to "NPR 600.00",
                     "u2" to "NPR 600.00"
                 ),
+                sharesTotalSummary = "Shares add up to NPR 1200.00",
                 isStaleConflict = true,
                 submitError = "Someone else updated this expense. Reload to see the latest."
             )
