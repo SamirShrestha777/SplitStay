@@ -32,6 +32,7 @@ class EditExpenseViewModel(
     }
 
     fun retryLoad() {
+        if (_uiState.value.isPermanentError) return
         loadExpense(isConflictReload = false)
     }
 
@@ -42,9 +43,15 @@ class EditExpenseViewModel(
         loadExpense(isConflictReload = true)
     }
 
+    fun onReloadedMessageShown() {
+        _uiState.update { current ->
+            if (current.reloadedMessage == null) current else current.copy(reloadedMessage = null)
+        }
+    }
+
     private fun loadExpense(isConflictReload: Boolean) {
         val currentState = _uiState.value
-        if (currentState.isSaving) return
+        if (currentState.isSaving || currentState.isPermanentError) return
         if (isConflictReload && currentState.isReloading) return
 
         loadJob?.cancel()
@@ -53,7 +60,8 @@ class EditExpenseViewModel(
                 if (isConflictReload) {
                     state.copy(
                         isReloading = true,
-                        submitError = null
+                        submitError = null,
+                        reloadedMessage = null
                     )
                 } else {
                     state.copy(
@@ -61,7 +69,9 @@ class EditExpenseViewModel(
                         isReloading = false,
                         loadError = null,
                         submitError = null,
-                        isStaleConflict = false
+                        isStaleConflict = false,
+                        isPermanentError = false,
+                        reloadedMessage = null
                     )
                 }
             }
@@ -108,7 +118,9 @@ class EditExpenseViewModel(
                             amountError = null,
                             participantsError = null,
                             submitError = null,
-                            isStaleConflict = false
+                            isStaleConflict = false,
+                            isPermanentError = false,
+                            reloadedMessage = if (isConflictReload) RELOADED_LATEST_MESSAGE else null
                         )
                     }
                 },
@@ -118,22 +130,22 @@ class EditExpenseViewModel(
                             state.copy(
                                 isLoading = false,
                                 isReloading = false,
+                                isPermanentError = isPermanentExpenseError(error),
                                 loadError = friendlyLoadMessage(error)
                             )
-                        } else if (error is ExpenseError.NotMember ||
-                            error is ExpenseError.NotPayer ||
-                            error is ExpenseError.NotFound
-                        ) {
+                        } else if (isPermanentExpenseError(error)) {
                             state.copy(
                                 isLoading = false,
                                 isReloading = false,
                                 isStaleConflict = false,
+                                isPermanentError = true,
                                 submitError = null,
                                 loadError = friendlyLoadMessage(error)
                             )
                         } else {
                             state.copy(
                                 isReloading = false,
+                                isPermanentError = false,
                                 submitError = "Couldn't reload the latest expense. Check your connection and try again."
                             )
                         }
@@ -149,7 +161,11 @@ class EditExpenseViewModel(
             current.copy(
                 title = title,
                 titleError = null,
-                submitError = if (current.isStaleConflict) current.submitError else null
+                submitError = if (current.isStaleConflict || current.isPermanentError) {
+                    current.submitError
+                } else {
+                    null
+                }
             )
         }
     }
@@ -165,7 +181,11 @@ class EditExpenseViewModel(
             current.copy(
                 amountText = amountText,
                 amountError = null,
-                submitError = if (current.isStaleConflict) current.submitError else null,
+                submitError = if (current.isStaleConflict || current.isPermanentError) {
+                    current.submitError
+                } else {
+                    null
+                },
                 participantShares = splitPreview.sharesByUserId,
                 sharesTotalSummary = splitPreview.totalSummary
             )
@@ -204,7 +224,11 @@ class EditExpenseViewModel(
             current.copy(
                 selectedParticipantIds = updatedIds,
                 participantsError = null,
-                submitError = if (current.isStaleConflict) current.submitError else null,
+                submitError = if (current.isStaleConflict || current.isPermanentError) {
+                    current.submitError
+                } else {
+                    null
+                },
                 participantShares = splitPreview.sharesByUserId,
                 sharesTotalSummary = splitPreview.totalSummary
             )
@@ -213,7 +237,15 @@ class EditExpenseViewModel(
 
     fun onSaveClick() {
         val state = _uiState.value
-        if (state.isSaving || state.isLoading || state.isReloading || state.isStaleConflict) return
+        if (
+            state.isSaving ||
+            state.isLoading ||
+            state.isReloading ||
+            state.isStaleConflict ||
+            state.isPermanentError
+        ) {
+            return
+        }
 
         val titleError = validateExpenseTitle(state.title)
         val amountResult = validateAndParseExpenseAmount(state.amountText)
@@ -276,12 +308,14 @@ class EditExpenseViewModel(
                             it.copy(
                                 isSaving = false,
                                 isStaleConflict = true,
+                                isPermanentError = false,
                                 submitError = STALE_CONFLICT_MESSAGE
                             )
                         } else {
                             it.copy(
                                 isSaving = false,
                                 isStaleConflict = false,
+                                isPermanentError = isPermanentExpenseError(error),
                                 submitError = friendlySubmitMessage(error)
                             )
                         }
@@ -294,6 +328,12 @@ class EditExpenseViewModel(
     private fun formatEditableAmount(amount: Double): String {
         if (amount.isNaN() || amount.isInfinite() || amount <= 0.0) return ""
         return BigDecimal.valueOf(amount).setScale(2, RoundingMode.HALF_UP).toPlainString()
+    }
+
+    private fun isPermanentExpenseError(error: Throwable): Boolean {
+        return error is ExpenseError.NotFound ||
+            error is ExpenseError.NotMember ||
+            error is ExpenseError.NotPayer
     }
 
     private fun friendlyLoadMessage(error: Throwable): String {
@@ -313,6 +353,8 @@ class EditExpenseViewModel(
 
     private fun friendlySubmitMessage(error: Throwable): String {
         return when (error) {
+            is ExpenseError.RepaymentLocked ->
+                REPAYMENT_LOCKED_MESSAGE
             is ExpenseError.StaleEdit ->
                 STALE_CONFLICT_MESSAGE
             is ExpenseError.NotMember ->
@@ -350,5 +392,9 @@ class EditExpenseViewModel(
     private companion object {
         const val STALE_CONFLICT_MESSAGE =
             "Someone else updated this expense. Reload to see the latest."
+        const val RELOADED_LATEST_MESSAGE =
+            "Loaded the latest version."
+        const val REPAYMENT_LOCKED_MESSAGE =
+            "This expense has repayments in progress or already paid, so it can't be edited."
     }
 }
