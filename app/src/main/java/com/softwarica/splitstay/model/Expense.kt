@@ -76,6 +76,7 @@ fun mapError(e: Exception): ExpenseError {
             }.lowercase()
 
             when {
+                "repayment_locked" in msg -> ExpenseError.RepaymentLocked
                 "stale_edit" in msg -> ExpenseError.StaleEdit
                 "expense_not_found" in msg -> ExpenseError.NotFound
                 "not_payer" in msg -> ExpenseError.NotPayer

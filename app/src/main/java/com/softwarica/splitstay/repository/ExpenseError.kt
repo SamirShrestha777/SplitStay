@@ -27,6 +27,9 @@ sealed class ExpenseError : Exception() {
     /** Only the payer who created the expense may edit it. */
     data object NotPayer : ExpenseError()
 
+    /** The expense has repayments awaiting approval or already paid and cannot be edited. */
+    data object RepaymentLocked : ExpenseError()
+
     /** Device is offline or the request timed out. */
     data object Network : ExpenseError()
 

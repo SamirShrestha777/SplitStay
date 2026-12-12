@@ -313,6 +313,8 @@ class EditExpenseViewModel(
 
     private fun friendlySubmitMessage(error: Throwable): String {
         return when (error) {
+            is ExpenseError.RepaymentLocked ->
+                REPAYMENT_LOCKED_MESSAGE
             is ExpenseError.StaleEdit ->
                 STALE_CONFLICT_MESSAGE
             is ExpenseError.NotMember ->
@@ -350,5 +352,7 @@ class EditExpenseViewModel(
     private companion object {
         const val STALE_CONFLICT_MESSAGE =
             "Someone else updated this expense. Reload to see the latest."
+        const val REPAYMENT_LOCKED_MESSAGE =
+            "This expense has repayments in progress or already paid, so it can't be edited."
     }
 }
