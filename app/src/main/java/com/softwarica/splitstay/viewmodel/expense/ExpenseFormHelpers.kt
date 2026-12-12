@@ -13,6 +13,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
+enum class ExpenseFormField {
+    Title,
+    Amount,
+    Participants
+}
+
 internal data class ExpenseAmountValidation(
     val value: BigDecimal?,
     val error: String?
@@ -43,6 +49,9 @@ internal fun validateAndParseExpenseAmount(amountText: String): ExpenseAmountVal
     val trimmed = amountText.trim()
     if (trimmed.isEmpty()) {
         return ExpenseAmountValidation(null, "Amount is required")
+    }
+    if (!PLAIN_DECIMAL_AMOUNT_REGEX.matches(trimmed)) {
+        return ExpenseAmountValidation(null, "Enter a valid amount")
     }
     val parsed = try {
         BigDecimal(trimmed)
@@ -267,4 +276,5 @@ private val DETAIL_LONG_DATE_FORMATTER: DateTimeFormatter =
 private val DETAIL_TIME_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a", Locale.US)
 private val SHORT_TZ_OFFSET_REGEX = Regex("[+-]\\d{2}$")
+private val PLAIN_DECIMAL_AMOUNT_REGEX = Regex("^-?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)$")
 private val MAX_EXPENSE_AMOUNT = BigDecimal("9999999999.99")
