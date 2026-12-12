@@ -51,6 +51,14 @@ data class ExpenseForEdit(
     val householdName: String = ""
 )
 
+data class ExpenseDetail(
+    val expense: Expense,
+    val splits: List<ExpenseSplit>,
+    val members: List<HouseholdMember>,
+    val fallbackNamesById: Map<String, String> = emptyMap(),
+    val householdName: String = ""
+)
+
 fun mapError(e: Exception): ExpenseError {
     return when {
         e is HttpRequestException ||

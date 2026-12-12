@@ -68,11 +68,25 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     }
                 }
 
+                var detailUpdatedSignal by remember { mutableIntStateOf(0) }
+                val detailExpenseLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) { result ->
+                    if (result.resultCode == RESULT_OK) {
+                        val action = result.data?.getStringExtra(ExpenseDetailActivity.EXTRA_DETAIL_ACTION)
+                        when (action) {
+                            ExpenseDetailActivity.ACTION_DELETED -> expenseDeletedSignal++
+                            ExpenseDetailActivity.ACTION_UPDATED -> detailUpdatedSignal++
+                        }
+                    }
+                }
+
                 ExpenseHistoryActivityRoute(
                     householdId = householdId,
                     expenseAddedSignal = expenseAddedSignal,
                     expenseUpdatedSignal = expenseUpdatedSignal,
                     expenseDeletedSignal = expenseDeletedSignal,
+                    detailUpdatedSignal = detailUpdatedSignal,
 
                     onSettingsClick = {
                         AppNavigator.toHouseholdDetails(this@ExpenseHistoryActivity, householdId)
@@ -84,6 +98,11 @@ class ExpenseHistoryActivity : ComponentActivity() {
                         )
                     },
                     onExpenseClick = { hId: String, eId: String ->
+                        detailExpenseLauncher.launch(
+                            AppNavigator.expenseDetailIntent(this@ExpenseHistoryActivity, hId, eId)
+                        )
+                    },
+                    onEditExpenseClick = { hId: String, eId: String ->
                         editExpenseLauncher.launch(
                             AppNavigator.editExpenseIntent(this@ExpenseHistoryActivity, hId, eId)
                         )
@@ -115,9 +134,11 @@ private fun ExpenseHistoryActivityRoute(
     expenseAddedSignal: Int = 0,
     expenseUpdatedSignal: Int = 0,
     expenseDeletedSignal: Int = 0,
+    detailUpdatedSignal: Int = 0,
     onSettingsClick: () -> Unit = {},
     onAddExpenseClick: (String) -> Unit = {},
     onExpenseClick: (String, String) -> Unit = { _, _ -> },
+    onEditExpenseClick: (String, String) -> Unit = { _, _ -> },
     onDeleteExpenseClick: (String, String) -> Unit = { _, _ -> },
     onBottomNavClick: (ExpenseBottomTab) -> Unit = {}
 ) {
@@ -165,6 +186,12 @@ private fun ExpenseHistoryActivityRoute(
         }
     }
 
+    LaunchedEffect(detailUpdatedSignal) {
+        if (detailUpdatedSignal > 0) {
+            viewModel.reload(showFullScreenLoadingIfEmpty = false)
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasResumedOnce by remember { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner) {
@@ -197,6 +224,7 @@ private fun ExpenseHistoryActivityRoute(
             onRetryLoadMoreClick = viewModel::retryLoadMore,
             onAddExpenseClick = { onAddExpenseClick(householdId) },
             onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
+            onEditClick = { expenseId -> onEditExpenseClick(householdId, expenseId) },
             onDeleteClick = { expenseId -> onDeleteExpenseClick(householdId, expenseId) },
             onBottomNavClick = onBottomNavClick,
             onSnackbarShown = viewModel::onSnackbarMessageShown
