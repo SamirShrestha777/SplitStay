@@ -38,12 +38,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +73,7 @@ import com.softwarica.splitstay.view.household.SubtitleGray
 import com.softwarica.splitstay.view.household.TitleColor
 import com.softwarica.splitstay.viewmodel.expense.EditExpenseUiState
 import com.softwarica.splitstay.viewmodel.expense.EditExpenseViewModel
+import kotlinx.coroutines.launch
 
 class EditExpenseActivity : ComponentActivity() {
 
@@ -80,10 +86,14 @@ class EditExpenseActivity : ComponentActivity() {
 
         setContent {
             SplitStayTheme {
+                val finishCanceled = {
+                    setResult(RESULT_CANCELED)
+                    finish()
+                }
                 EditExpenseRoute(
                     householdId = householdId,
                     expenseId = expenseId,
-                    onBackClick = { finish() },
+                    onBackClick = finishCanceled,
                     onSaved = {
                         setResult(RESULT_OK)
                         finish()
@@ -125,6 +135,7 @@ fun EditExpenseRoute(
         onSaveClick = viewModel::onSaveClick,
         onReloadClick = viewModel::reload,
         onRetryClick = viewModel::retryLoad,
+        onReloadedMessageShown = viewModel::onReloadedMessageShown,
         onBackClick = onBackClick
     )
 }
@@ -140,10 +151,21 @@ fun EditExpenseScreen(
     onSaveClick: () -> Unit = {},
     onReloadClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
+    onReloadedMessageShown: () -> Unit = {},
     onBackClick: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     val inputsEnabled = !uiState.isSaving && !uiState.isReloading
+
+    LaunchedEffect(uiState.reloadedMessage) {
+        val message = uiState.reloadedMessage ?: return@LaunchedEffect
+        onReloadedMessageShown()
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = CardBackground,
@@ -156,7 +178,7 @@ fun EditExpenseScreen(
         unfocusedTextColor = TitleColor
     )
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBackground)
@@ -164,6 +186,7 @@ fun EditExpenseScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -223,7 +246,7 @@ fun EditExpenseScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
-                            onClick = onRetryClick,
+                            onClick = if (uiState.isPermanentError) onBackClick else onRetryClick,
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PrimaryGreen,
@@ -231,7 +254,7 @@ fun EditExpenseScreen(
                             )
                         ) {
                             Text(
-                                text = "Retry",
+                                text = if (uiState.isPermanentError) "Back to history" else "Retry",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
@@ -241,13 +264,28 @@ fun EditExpenseScreen(
             }
 
             else -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                ) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (uiState.isStaleConflict) {
+                        val reloadError = uiState.submitError
+                            ?.takeIf { it != STALE_BANNER_PRIMARY_MESSAGE }
+                        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            StaleConflictBanner(
+                                reloadError = reloadError,
+                                isReloading = uiState.isReloading,
+                                onReloadClick = onReloadClick
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
                         text = "Title",
@@ -497,28 +535,43 @@ fun EditExpenseScreen(
                         ExpenseSharesTotalNote(summary = sharesTotalSummary)
                     }
 
-                    if (uiState.isStaleConflict) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        StaleConflictBanner(
-                            message = uiState.submitError
-                                ?: "Someone else updated this expense. Reload to see the latest.",
-                            isReloading = uiState.isReloading,
-                            onReloadClick = onReloadClick
-                        )
-                    } else if (uiState.submitError != null) {
+                    if (!uiState.isStaleConflict && uiState.submitError != null) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = uiState.submitError,
                             color = ErrorRed,
                             fontSize = 13.sp
                         )
+                        if (uiState.isPermanentError) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = onBackClick,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryGreen,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text(
+                                    text = "Back to history",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Button(
                         onClick = onSaveClick,
-                        enabled = !uiState.isSaving && !uiState.isReloading && !uiState.isStaleConflict,
+                        enabled = !uiState.isSaving &&
+                            !uiState.isReloading &&
+                            !uiState.isStaleConflict &&
+                            !uiState.isPermanentError,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
@@ -568,15 +621,36 @@ fun EditExpenseScreen(
                     }
 
                     Spacer(modifier = Modifier.height(32.dp))
+                    }
                 }
             }
+        }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = TitleColor,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(12.dp)
+            )
         }
     }
 }
 
+private const val STALE_BANNER_PRIMARY_MESSAGE =
+    "Someone else updated this expense. Reload to see the latest."
+private const val STALE_BANNER_SECONDARY_MESSAGE =
+    "Reloading replaces what you typed."
+
 @Composable
 private fun StaleConflictBanner(
-    message: String,
+    reloadError: String?,
     isReloading: Boolean,
     onReloadClick: () -> Unit
 ) {
@@ -593,13 +667,28 @@ private fun StaleConflictBanner(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = message,
-            color = ErrorRed,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = STALE_BANNER_PRIMARY_MESSAGE,
+                color = ErrorRed,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = STALE_BANNER_SECONDARY_MESSAGE,
+                color = SubtitleGray,
+                fontSize = 12.sp
+            )
+            if (reloadError != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = reloadError,
+                    color = ErrorRed,
+                    fontSize = 12.sp
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(12.dp))
         OutlinedButton(
             onClick = onReloadClick,

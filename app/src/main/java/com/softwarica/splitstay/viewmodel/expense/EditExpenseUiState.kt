@@ -24,6 +24,8 @@ data class EditExpenseUiState(
     val participantsError: String? = null,
     val submitError: String? = null,
     val isStaleConflict: Boolean = false,
+    val isPermanentError: Boolean = false,
+    val reloadedMessage: String? = null,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false
 )

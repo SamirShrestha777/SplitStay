@@ -23,6 +23,7 @@ private fun EditExpenseLoadErrorPreview() {
         EditExpenseScreen(
             uiState = EditExpenseUiState(
                 isLoading = false,
+                isPermanentError = true,
                 loadError = "Only the member who paid for this expense can edit it."
             )
         )
@@ -116,6 +117,37 @@ private fun EditExpenseRepaymentLockedPreview() {
                 sharesTotalSummary = "Shares add up to NPR 1200.00",
                 isStaleConflict = false,
                 submitError = "This expense has repayments in progress or already paid, so it can't be edited."
+            )
+        )
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun EditExpensePermanentSaveErrorPreview() {
+    SplitStayTheme {
+        EditExpenseScreen(
+            uiState = EditExpenseUiState(
+                isLoading = false,
+                householdName = "Roommates KTM",
+                currentUserId = "u1",
+                payerName = "Aayush (You)",
+                expectedVersion = 1,
+                title = "Internet bill",
+                amountText = "1200.00",
+                members = listOf(
+                    HouseholdMember(householdId = "1", userId = "u1", role = "owner", name = "Aayush"),
+                    HouseholdMember(householdId = "1", userId = "u2", role = "member", name = "Bikash")
+                ),
+                selectedParticipantIds = setOf("u1", "u2"),
+                participantShares = mapOf(
+                    "u1" to "NPR 600.00",
+                    "u2" to "NPR 600.00"
+                ),
+                sharesTotalSummary = "Shares add up to NPR 1200.00",
+                isStaleConflict = false,
+                isPermanentError = true,
+                submitError = "This expense could not be found."
             )
         )
     }
