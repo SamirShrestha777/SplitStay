@@ -449,8 +449,12 @@ fun ExpenseHistoryScreen(
                                         item = expense,
                                         status = rowStatus(expense),
                                         tintIndex = index,
-                                        onClick = { onEditClick(expense.id) },
-                                        onLongClick = { onDeleteClick(expense.id) },
+                                        onClick = { onExpenseClick(expense.id) },
+                                        onLongClick = if (expense.canEdit) {
+                                            { onDeleteClick(expense.id) }
+                                        } else {
+                                            null
+                                        },
                                         onEditClick = { onEditClick(expense.id) },
                                         onDeleteClick = { onDeleteClick(expense.id) }
                                     )
@@ -658,7 +662,7 @@ private fun ExpenseHistoryRow(
     status: ExpenseRowStatus?,
     tintIndex: Int,
     onClick: () -> Unit = {},
-    onLongClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     onEditClick: () -> Unit = {},
     onDeleteClick: () -> Unit = {}
 ) {
@@ -669,7 +673,7 @@ private fun ExpenseHistoryRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    enabled = item.canEdit,
+                    enabled = true,
                     onClick = onClick,
                     onLongClick = onLongClick
                 )

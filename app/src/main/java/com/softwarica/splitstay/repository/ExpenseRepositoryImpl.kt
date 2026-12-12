@@ -1,6 +1,7 @@
 package com.softwarica.splitstay.repository
 
 import com.softwarica.splitstay.model.Expense
+import com.softwarica.splitstay.model.ExpenseDetail
 import com.softwarica.splitstay.model.ExpenseForEdit
 import com.softwarica.splitstay.model.ExpenseHistoryItem
 import com.softwarica.splitstay.model.ExpensePageResult
@@ -158,6 +159,106 @@ class ExpenseRepositoryImpl(
                 return@withContext Result.failure(ExpenseError.Unknown)
             }
             Result.success(expenseId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
+
+    override suspend fun getExpenseDetail(
+        householdId: String,
+        expenseId: String
+    ): Result<ExpenseDetail> = withContext(Dispatchers.IO) {
+        try {
+            if (householdId.isBlank()) {
+                return@withContext Result.failure(ExpenseError.NotMember)
+            }
+            if (expenseId.isBlank()) {
+                return@withContext Result.failure(ExpenseError.NotFound)
+            }
+
+            val callerId = client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(ExpenseError.NotMember)
+
+            val details = householdRepository.getHouseholdDetails(householdId).fold(
+                onSuccess = { it },
+                onFailure = { error ->
+                    val mapped = when (error) {
+                        is HouseholdDetailsError.Network -> ExpenseError.Network
+                        is HouseholdDetailsError.NotAllowed,
+                        is HouseholdDetailsError.NotMember,
+                        is HouseholdDetailsError.NotFound -> ExpenseError.NotMember
+                        else -> ExpenseError.Unknown
+                    }
+                    return@withContext Result.failure(mapped)
+                }
+            )
+
+            if (details.members.none { it.userId == callerId }) {
+                return@withContext Result.failure(ExpenseError.NotMember)
+            }
+
+            val expense = client.postgrest["expense"]
+                .select(
+                    columns = Columns.raw(
+                        "id, household_id, paid_by, title, amount, created_at, version"
+                    )
+                ) {
+                    filter {
+                        eq("id", expenseId)
+                        eq("household_id", householdId)
+                    }
+                    limit(1)
+                }
+                .decodeSingleOrNull<Expense>()
+                ?: return@withContext Result.failure(ExpenseError.NotFound)
+
+            val splits = client.postgrest["expense_split"]
+                .select(columns = Columns.raw("expense_id, user_id, share")) {
+                    filter { eq("expense_id", expenseId) }
+                }
+                .decodeList<ExpenseSplit>()
+                .mapNotNull { split ->
+                    val uid = split.userId.trim()
+                    if (uid.isEmpty()) null else split.copy(userId = uid)
+                }
+
+            val activeMemberIds = details.members.map { it.userId }.toSet()
+            val missingProfileIds = buildSet {
+                val payerId = expense.paidBy.trim()
+                if (payerId.isNotEmpty() && payerId !in activeMemberIds) {
+                    add(payerId)
+                }
+                splits.forEach { split ->
+                    if (split.userId !in activeMemberIds) {
+                        add(split.userId)
+                    }
+                }
+            }.toList()
+
+            val fallbackNamesById: Map<String, String> = if (missingProfileIds.isEmpty()) {
+                emptyMap()
+            } else {
+                client.postgrest["profiles"]
+                    .select(columns = Columns.raw("id, name")) {
+                        filter { isIn("id", missingProfileIds) }
+                    }
+                    .decodeList<PayerProfileRow>()
+                    .associate { profile ->
+                        profile.id to (profile.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown")
+                    }
+            }
+
+            Result.success(
+                ExpenseDetail(
+                    expense = expense,
+                    splits = splits,
+                    members = details.members,
+                    fallbackNamesById = fallbackNamesById,
+                    householdName = details.name
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
