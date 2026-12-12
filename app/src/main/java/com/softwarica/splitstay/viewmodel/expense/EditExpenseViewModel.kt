@@ -49,6 +49,12 @@ class EditExpenseViewModel(
         }
     }
 
+    fun onInvalidFieldFocused() {
+        _uiState.update { current ->
+            if (current.firstInvalidField == null) current else current.copy(firstInvalidField = null)
+        }
+    }
+
     private fun loadExpense(isConflictReload: Boolean) {
         val currentState = _uiState.value
         if (currentState.isSaving || currentState.isPermanentError) return
@@ -60,6 +66,7 @@ class EditExpenseViewModel(
                 if (isConflictReload) {
                     state.copy(
                         isReloading = true,
+                        firstInvalidField = null,
                         submitError = null,
                         reloadedMessage = null
                     )
@@ -68,6 +75,7 @@ class EditExpenseViewModel(
                         isLoading = true,
                         isReloading = false,
                         loadError = null,
+                        firstInvalidField = null,
                         submitError = null,
                         isStaleConflict = false,
                         isPermanentError = false,
@@ -117,6 +125,7 @@ class EditExpenseViewModel(
                             titleError = null,
                             amountError = null,
                             participantsError = null,
+                            firstInvalidField = null,
                             submitError = null,
                             isStaleConflict = false,
                             isPermanentError = false,
@@ -161,6 +170,7 @@ class EditExpenseViewModel(
             current.copy(
                 title = title,
                 titleError = null,
+                firstInvalidField = null,
                 submitError = if (current.isStaleConflict || current.isPermanentError) {
                     current.submitError
                 } else {
@@ -181,6 +191,7 @@ class EditExpenseViewModel(
             current.copy(
                 amountText = amountText,
                 amountError = null,
+                firstInvalidField = null,
                 submitError = if (current.isStaleConflict || current.isPermanentError) {
                     current.submitError
                 } else {
@@ -224,6 +235,7 @@ class EditExpenseViewModel(
             current.copy(
                 selectedParticipantIds = updatedIds,
                 participantsError = null,
+                firstInvalidField = null,
                 submitError = if (current.isStaleConflict || current.isPermanentError) {
                     current.submitError
                 } else {
@@ -261,11 +273,17 @@ class EditExpenseViewModel(
         }
 
         if (titleError != null || amountError != null || participantsError != null) {
+            val firstInvalidField = when {
+                titleError != null -> ExpenseFormField.Title
+                amountError != null -> ExpenseFormField.Amount
+                else -> ExpenseFormField.Participants
+            }
             _uiState.update {
                 it.copy(
                     titleError = titleError,
                     amountError = amountError,
                     participantsError = participantsError,
+                    firstInvalidField = firstInvalidField,
                     submitError = null
                 )
             }
@@ -278,6 +296,7 @@ class EditExpenseViewModel(
             _uiState.update {
                 it.copy(
                     isSaving = true,
+                    firstInvalidField = null,
                     submitError = null,
                     isStaleConflict = false
                 )

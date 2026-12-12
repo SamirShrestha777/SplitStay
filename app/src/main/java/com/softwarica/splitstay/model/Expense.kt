@@ -88,6 +88,9 @@ fun mapError(e: Exception): ExpenseError {
                 "stale_edit" in msg -> ExpenseError.StaleEdit
                 "expense_not_found" in msg -> ExpenseError.NotFound
                 "not_payer" in msg -> ExpenseError.NotPayer
+                "invalid_title" in msg ||
+                        "expense_title_check" in msg ||
+                        ("check constraint" in msg && "title" in msg) -> ExpenseError.InvalidTitle
 
                 e.statusCode == 401 ||
                         "401" in msg ||
@@ -100,7 +103,6 @@ fun mapError(e: Exception): ExpenseError {
                         "rls" in msg ||
                         e.statusCode == 403 -> ExpenseError.NotMember
 
-                "invalid_title" in msg -> ExpenseError.InvalidTitle
                 "invalid_amount" in msg -> ExpenseError.InvalidAmount
                 "invalid_participants" in msg -> ExpenseError.InvalidParticipants
                 else -> ExpenseError.Unknown

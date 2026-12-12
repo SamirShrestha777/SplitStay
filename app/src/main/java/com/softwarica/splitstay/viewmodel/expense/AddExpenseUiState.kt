@@ -20,6 +20,7 @@ data class AddExpenseUiState(
     val titleError: String? = null,
     val amountError: String? = null,
     val participantsError: String? = null,
+    val firstInvalidField: ExpenseFormField? = null,
     val submitError: String? = null,
     val isSaving: Boolean = false,
     val isSaved: Boolean = false
