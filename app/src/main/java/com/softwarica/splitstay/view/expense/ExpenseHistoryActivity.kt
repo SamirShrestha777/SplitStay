@@ -95,12 +95,17 @@ class ExpenseHistoryActivity : ComponentActivity() {
                     },
                     onBottomNavClick = { tab ->
                         when (tab) {
+                            ExpenseBottomTab.OVERVIEW ->
+                                AppNavigator.toHouseholdOverview(
+                                    this@ExpenseHistoryActivity,
+                                    householdId
+                                )
                             ExpenseBottomTab.REPAYMENTS ->
                                 AppNavigator.toRepaymentHistory(
                                     this@ExpenseHistoryActivity,
                                     householdId
                                 )
-                            else -> Unit // Overview / Budgets when those screens exist
+                            else -> Unit
                         }
                     }
                 )
@@ -131,7 +136,6 @@ private fun ExpenseHistoryActivityRoute(
     var userInitials by remember { mutableStateOf("") }
     var headerRefreshKey by remember { mutableIntStateOf(0) }
 
-    // Notification popup is an overlay; its data comes from the shared NotificationsViewModel.
     var showNotifications by remember { mutableStateOf(false) }
 
     BackHandler(enabled = showNotifications) {

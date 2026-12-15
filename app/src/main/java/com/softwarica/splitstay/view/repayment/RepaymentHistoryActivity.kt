@@ -82,8 +82,6 @@ data class RepaymentUiState(
     val hasUnreadNotifications: Boolean = false,
     val youOwe: List<RepaymentItem> = emptyList(),
     val youAreOwed: List<RepaymentItem> = emptyList(),
-    // Kept so RepaymentHistoryViewModel still compiles; the popup now reads from
-    // the shared NotificationsViewModel instead.
     val notifications: List<AppNotification> = emptyList(),
     val showNotifications: Boolean = false
 )
@@ -105,7 +103,6 @@ class RepaymentHistoryActivity : ComponentActivity() {
 
                 val state by repaymentViewModel.uiState.collectAsState()
 
-                // Popup is an overlay; its data comes from the shared NotificationsViewModel.
                 var showNotifications by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = showNotifications) {
@@ -146,6 +143,13 @@ class RepaymentHistoryActivity : ComponentActivity() {
 
                         onBottomNavClick = { tab ->
                             when (tab) {
+                                ExpenseBottomTab.OVERVIEW -> {
+                                    AppNavigator.toHouseholdOverview(
+                                        this@RepaymentHistoryActivity,
+                                        householdId
+                                    )
+                                }
+
                                 ExpenseBottomTab.EXPENSES -> {
                                     AppNavigator.toExpenseHistory(
                                         this@RepaymentHistoryActivity,
@@ -394,7 +398,6 @@ private fun RepaymentHeader(
             )
         }
 
-        // Bell toggles the notification popup overlay.
         Box(
             modifier = Modifier
                 .size(46.dp)
