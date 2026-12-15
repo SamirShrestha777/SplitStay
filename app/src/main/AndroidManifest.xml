@@ -21,6 +21,7 @@
             android:theme="@style/Theme.SplitStay">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
+
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
@@ -72,6 +73,59 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Add Expense -->
+        <activity
+            android:name=".view.expense.AddExpenseActivity"
+            android:exported="false"
+            android:label="Add Expense"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Expense History -->
+        <activity
+            android:name=".view.expense.ExpenseHistoryActivity"
+            android:exported="false"
+            android:label="Expense History"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Expense Detail -->
+        <activity
+            android:name=".view.expense.ExpenseDetailActivity"
+            android:exported="false"
+            android:label="Expense Detail"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Edit Expense -->
+        <activity
+            android:name=".view.expense.EditExpenseActivity"
+            android:exported="false"
+            android:label="Edit Expense"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Delete Expense -->
+        <activity
+            android:name=".view.expense.DeleteExpenseActivity"
+            android:exported="false"
+            android:label="Delete Expense"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Notifications -->
+        <activity
+            android:name=".view.notification.NotificationsActivity"
+            android:exported="false" />
+
+        <!-- View Repayments -->
+        <activity
+            android:name=".view.repayment.RepaymentHistoryActivity"
+            android:exported="false"
+            android:label="@string/title_activity_repayment_history"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Main Activity (router, opened internally; no deep-link filter) -->
         <activity
             android:name=".MainActivity"
@@ -104,7 +158,18 @@
             android:label="Forgot Password"
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".view.household.HouseholdOverviewActivity"
+            android:exported="true"
+            android:label="@string/title_activity_household_overview"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
 
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

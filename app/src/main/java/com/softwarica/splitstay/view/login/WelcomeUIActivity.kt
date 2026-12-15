@@ -48,6 +48,8 @@ class WelcomeUIActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SplitStayTheme {
+                // Welcome never checks the session: its buttons always open the forms.
+                // Returning verified users are routed by MainActivity / SessionRepository.
                 WelcomeBody(
                     onGetStartedClick = { AppNavigator.toRegister(this) },
                     onSignInClick = { AppNavigator.toLogin(this) },

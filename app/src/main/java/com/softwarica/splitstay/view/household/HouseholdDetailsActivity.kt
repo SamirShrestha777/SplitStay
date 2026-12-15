@@ -7,10 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import com.softwarica.splitstay.navigation.AppNavigator
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
 
-/**
- * Activity that hosts the Household Details screen.
- * Receives the household ID via Intent extra "HOUSEHOLD_ID".
- */
+
 class HouseholdDetailsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,8 +24,16 @@ class HouseholdDetailsActivity : ComponentActivity() {
                     onEditClick = { id ->
                         AppNavigator.toEditHousehold(this, id)
                     },
+                    onExpenseHistoryClick = { id ->
+                        AppNavigator.toExpenseHistory(this, id)
+                    },
                     onHouseholdDeleted = {
                         AppNavigator.toHome(this)
+                        finish()
+                    },
+                    onHouseholdLeft = {
+                        AppNavigator.toHome(this)
+                        finish()
                     }
                 )
             }
