@@ -113,7 +113,7 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Notifications  -->
+        <!-- Notifications -->
         <activity
             android:name=".view.notification.NotificationsActivity"
             android:exported="false" />
@@ -158,7 +158,18 @@
             android:label="Forgot Password"
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".view.household.HouseholdOverviewActivity"
+            android:exported="true"
+            android:label="@string/title_activity_household_overview"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
 
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

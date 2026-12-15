@@ -3,9 +3,7 @@ package com.softwarica.splitstay.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * Represents a member row from the `household_member` table merged with profile display name.
- */
+
 @Serializable
 data class HouseholdMember(
     @SerialName("household_id") val householdId: String = "",
