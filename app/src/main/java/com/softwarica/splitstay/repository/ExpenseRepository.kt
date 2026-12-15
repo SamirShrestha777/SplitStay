@@ -1,5 +1,6 @@
 package com.softwarica.splitstay.repository
 
+import com.softwarica.splitstay.model.ExpenseDetail
 import com.softwarica.splitstay.model.ExpenseForEdit
 import com.softwarica.splitstay.model.ExpensePageResult
 import com.softwarica.splitstay.model.HouseholdDetails
@@ -17,6 +18,11 @@ interface ExpenseRepository {
 
 
     suspend fun getHouseholdDetails(householdId: String): Result<HouseholdDetails>
+
+    suspend fun getExpenseDetail(
+        householdId: String,
+        expenseId: String
+    ): Result<ExpenseDetail>
 
 
     suspend fun addExpense(

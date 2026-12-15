@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -43,12 +45,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -63,6 +72,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.model.HouseholdMember
 import com.softwarica.splitstay.viewmodel.expense.AddExpenseUiState
 import com.softwarica.splitstay.viewmodel.expense.AddExpenseViewModel
+import com.softwarica.splitstay.viewmodel.expense.ExpenseFormField
 
 private val ExpenseScreenBackground = Color(0xFFFBF6EA)
 private val ExpenseTitleColor = Color(0xFF17372F)
@@ -98,6 +108,7 @@ fun AddExpenseRoute(
         onToggleParticipant = viewModel::onToggleParticipant,
         onSelectAllParticipants = viewModel::onSelectAllParticipants,
         onClearParticipants = viewModel::onClearParticipants,
+        onInvalidFieldFocused = viewModel::onInvalidFieldFocused,
         onSaveClick = viewModel::onSaveClick,
         onRetryClick = viewModel::retryLoad,
         onBackClick = onBackClick
@@ -114,6 +125,7 @@ fun AddExpenseScreen(
     onToggleParticipant: (String) -> Unit = {},
     onSelectAllParticipants: () -> Unit = {},
     onClearParticipants: () -> Unit = {},
+    onInvalidFieldFocused: () -> Unit = {},
     onSaveClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
     onBackClick: () -> Unit = {}
@@ -217,6 +229,30 @@ fun AddExpenseScreen(
             }
 
             else -> {
+                val titleFocusRequester = remember { FocusRequester() }
+                val amountFocusRequester = remember { FocusRequester() }
+                val titleBringIntoView = remember { BringIntoViewRequester() }
+                val amountBringIntoView = remember { BringIntoViewRequester() }
+                val participantsBringIntoView = remember { BringIntoViewRequester() }
+
+                LaunchedEffect(uiState.firstInvalidField) {
+                    val field = uiState.firstInvalidField ?: return@LaunchedEffect
+                    when (field) {
+                        ExpenseFormField.Title -> {
+                            titleBringIntoView.bringIntoView()
+                            titleFocusRequester.requestFocus()
+                        }
+                        ExpenseFormField.Amount -> {
+                            amountBringIntoView.bringIntoView()
+                            amountFocusRequester.requestFocus()
+                        }
+                        ExpenseFormField.Participants -> {
+                            participantsBringIntoView.bringIntoView()
+                        }
+                    }
+                    onInvalidFieldFocused()
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -247,7 +283,13 @@ fun AddExpenseScreen(
                         isError = uiState.titleError != null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
+                            .padding(top = 8.dp)
+                            .bringIntoViewRequester(titleBringIntoView)
+                            .focusRequester(titleFocusRequester)
+                            .semantics {
+                                val titleErr = uiState.titleError
+                                if (titleErr != null) error(titleErr)
+                            },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -261,7 +303,9 @@ fun AddExpenseScreen(
                             text = uiState.titleError,
                             color = ExpenseErrorRed,
                             fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
 
@@ -297,7 +341,13 @@ fun AddExpenseScreen(
                         isError = uiState.amountError != null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
+                            .padding(top = 8.dp)
+                            .bringIntoViewRequester(amountBringIntoView)
+                            .focusRequester(amountFocusRequester)
+                            .semantics {
+                                val amountErr = uiState.amountError
+                                if (amountErr != null) error(amountErr)
+                            },
                         shape = RoundedCornerShape(16.dp),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -314,7 +364,9 @@ fun AddExpenseScreen(
                             text = uiState.amountError,
                             color = ExpenseErrorRed,
                             fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
 
@@ -385,7 +437,9 @@ fun AddExpenseScreen(
                     val noneSelected = uiState.selectedParticipantIds.isEmpty()
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewRequester(participantsBringIntoView),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -450,7 +504,8 @@ fun AddExpenseScreen(
                         Text(
                             text = uiState.participantsError,
                             color = ExpenseErrorRed,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
 
@@ -483,7 +538,8 @@ fun AddExpenseScreen(
                         Text(
                             text = uiState.submitError,
                             color = ExpenseErrorRed,
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
 

@@ -51,6 +51,14 @@ data class ExpenseForEdit(
     val householdName: String = ""
 )
 
+data class ExpenseDetail(
+    val expense: Expense,
+    val splits: List<ExpenseSplit>,
+    val members: List<HouseholdMember>,
+    val fallbackNamesById: Map<String, String> = emptyMap(),
+    val householdName: String = ""
+)
+
 fun mapError(e: Exception): ExpenseError {
     return when {
         e is HttpRequestException ||
@@ -76,9 +84,13 @@ fun mapError(e: Exception): ExpenseError {
             }.lowercase()
 
             when {
+                "repayment_locked" in msg -> ExpenseError.RepaymentLocked
                 "stale_edit" in msg -> ExpenseError.StaleEdit
                 "expense_not_found" in msg -> ExpenseError.NotFound
                 "not_payer" in msg -> ExpenseError.NotPayer
+                "invalid_title" in msg ||
+                        "expense_title_check" in msg ||
+                        ("check constraint" in msg && "title" in msg) -> ExpenseError.InvalidTitle
 
                 e.statusCode == 401 ||
                         "401" in msg ||
@@ -91,7 +103,6 @@ fun mapError(e: Exception): ExpenseError {
                         "rls" in msg ||
                         e.statusCode == 403 -> ExpenseError.NotMember
 
-                "invalid_title" in msg -> ExpenseError.InvalidTitle
                 "invalid_amount" in msg -> ExpenseError.InvalidAmount
                 "invalid_participants" in msg -> ExpenseError.InvalidParticipants
                 else -> ExpenseError.Unknown

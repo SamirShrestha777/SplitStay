@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
 import java.util.Locale
 import com.softwarica.splitstay.repository.ExpenseRepositoryImpl
 
@@ -79,6 +78,7 @@ class AddExpenseViewModel(
             it.copy(
                 title = title,
                 titleError = null,
+                firstInvalidField = null,
                 submitError = null
             )
         }
@@ -94,6 +94,7 @@ class AddExpenseViewModel(
             current.copy(
                 amountText = amountText,
                 amountError = null,
+                firstInvalidField = null,
                 submitError = null,
                 participantShares = splitPreview.sharesByUserId,
                 sharesTotalSummary = splitPreview.totalSummary
@@ -133,6 +134,7 @@ class AddExpenseViewModel(
             current.copy(
                 selectedParticipantIds = updatedIds,
                 participantsError = null,
+                firstInvalidField = null,
                 submitError = null,
                 participantShares = splitPreview.sharesByUserId,
                 sharesTotalSummary = splitPreview.totalSummary
@@ -140,12 +142,18 @@ class AddExpenseViewModel(
         }
     }
 
+    fun onInvalidFieldFocused() {
+        _uiState.update { current ->
+            if (current.firstInvalidField == null) current else current.copy(firstInvalidField = null)
+        }
+    }
+
     fun onSaveClick() {
         val state = _uiState.value
         if (state.isSaving || state.isLoadingMembers) return
 
-        val titleError = validateTitle(state.title)
-        val amountResult = validateAndParseAmount(state.amountText)
+        val titleError = validateExpenseTitle(state.title)
+        val amountResult = validateAndParseExpenseAmount(state.amountText)
         val amountError = amountResult.error
         val orderedParticipants = sortExpenseParticipants(
             members = state.members,
@@ -158,11 +166,17 @@ class AddExpenseViewModel(
         }
 
         if (titleError != null || amountError != null || participantsError != null) {
+            val firstInvalidField = when {
+                titleError != null -> ExpenseFormField.Title
+                amountError != null -> ExpenseFormField.Amount
+                else -> ExpenseFormField.Participants
+            }
             _uiState.update {
                 it.copy(
                     titleError = titleError,
                     amountError = amountError,
                     participantsError = participantsError,
+                    firstInvalidField = firstInvalidField,
                     submitError = null
                 )
             }
@@ -172,7 +186,7 @@ class AddExpenseViewModel(
         val parsedAmount = amountResult.value ?: return
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, submitError = null) }
+            _uiState.update { it.copy(isSaving = true, firstInvalidField = null, submitError = null) }
 
             repository.addExpense(
                 householdId = householdId,
@@ -201,39 +215,6 @@ class AddExpenseViewModel(
         }
     }
 
-    private fun validateTitle(title: String): String? {
-        val trimmed = title.trim()
-        return when {
-            trimmed.isEmpty() -> "Title is required"
-            trimmed.length > 100 -> "Title must be 100 characters or fewer"
-            else -> null
-        }
-    }
-
-    private data class AmountValidation(val value: BigDecimal?, val error: String?)
-
-    private fun validateAndParseAmount(amountText: String): AmountValidation {
-        val trimmed = amountText.trim()
-        if (trimmed.isEmpty()) {
-            return AmountValidation(null, "Amount is required")
-        }
-        val parsed = try {
-            BigDecimal(trimmed)
-        } catch (_: NumberFormatException) {
-            return AmountValidation(null, "Enter a valid amount")
-        }
-        if (parsed <= BigDecimal.ZERO) {
-            return AmountValidation(null, "Amount must be greater than 0")
-        }
-        if (parsed.scale() > 2) {
-            return AmountValidation(null, "Amount can have at most 2 decimal places")
-        }
-        if (parsed > MAX_AMOUNT) {
-            return AmountValidation(null, "Amount exceeds the maximum allowed")
-        }
-        return AmountValidation(parsed, null)
-    }
-
     private fun formatNpr(paisa: Long): String {
         val rupees = paisa / 100
         val cents = paisa % 100
@@ -255,6 +236,8 @@ class AddExpenseViewModel(
         return when (error) {
             is ExpenseError.NotMember ->
                 "You are not a member of this household."
+            is ExpenseError.InvalidTitle ->
+                "Title must be 1 to 100 characters."
             is ExpenseError.InvalidAmount ->
                 "Enter a valid amount greater than 0 (max 2 decimals)."
             is ExpenseError.InvalidParticipants ->
@@ -271,9 +254,5 @@ class AddExpenseViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return AddExpenseViewModel(householdId = householdId) as T
         }
-    }
-
-    private companion object {
-        val MAX_AMOUNT = BigDecimal("9999999999.99")
     }
 }

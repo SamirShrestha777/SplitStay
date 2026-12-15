@@ -89,6 +89,14 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Expense Detail -->
+        <activity
+            android:name=".view.expense.ExpenseDetailActivity"
+            android:exported="false"
+            android:label="Expense Detail"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Edit Expense -->
         <activity
             android:name=".view.expense.EditExpenseActivity"
