@@ -28,15 +28,35 @@ class SessionRepository(
 
     suspend fun restoreSession(): Result<SessionRestoreOutcome> = withContext(Dispatchers.IO) {
         try {
-            val status = withTimeoutOrNull(15_000L) {
-                client.auth.sessionStatus.first { it !is SessionStatus.Initializing }
-            } ?: return@withContext Result.success(SessionRestoreOutcome.GoToWelcome)
-
-            if (status !is SessionStatus.Authenticated) {
-                return@withContext Result.success(SessionRestoreOutcome.GoToWelcome)
+            val previousStatus = client.auth.sessionStatus.value
+            if (previousStatus is SessionStatus.RefreshFailure) {
+                if (!client.auth.loadFromStorage()) {
+                    return@withContext Result.success(SessionRestoreOutcome.GoToWelcome)
+                }
             }
 
-            val user = status.session.user ?: client.auth.currentUserOrNull()
+            val status = withTimeoutOrNull(15_000L) {
+                if (previousStatus is SessionStatus.RefreshFailure) {
+                    client.auth.sessionStatus.first {
+                        it !is SessionStatus.Initializing && it !== previousStatus
+                    }
+                } else {
+                    client.auth.sessionStatus.first { it !is SessionStatus.Initializing }
+                }
+            } ?: return@withContext Result.failure(SessionRestoreError.Network())
+
+            when (status) {
+                is SessionStatus.Authenticated -> Unit
+                is SessionStatus.RefreshFailure ->
+                    return@withContext Result.failure(SessionRestoreError.Network())
+                else ->
+                    return@withContext Result.success(SessionRestoreOutcome.GoToWelcome)
+            }
+
+            val user = status.session.user
+                ?: client.auth.currentUserOrNull()
+                ?: runCatching { client.auth.retrieveUserForCurrentSession(updateSession = true) }
+                    .getOrNull()
 
             // No user, or email not confirmed yet -> Welcome (Verify email flow finishes there).
             if (user == null || user.id.isBlank() || user.emailConfirmedAt == null) {
