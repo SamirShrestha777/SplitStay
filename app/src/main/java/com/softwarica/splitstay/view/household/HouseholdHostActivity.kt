@@ -10,10 +10,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,8 +57,8 @@ import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
 class HouseholdHostActivity : ComponentActivity() {
 
     private var householdIdState by mutableStateOf("")
-    private var selectedTabState by mutableStateOf(MainNavTab.EXPENSES)
-    private var initialTabState by mutableStateOf(MainNavTab.EXPENSES)
+    private var selectedTabState by mutableStateOf(MainNavTab.OVERVIEW)
+    private var initialTabState by mutableStateOf(MainNavTab.OVERVIEW)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,7 +71,7 @@ class HouseholdHostActivity : ComponentActivity() {
         val incomingHouseholdId = intent.getStringExtra(EXTRA_HOUSEHOLD_ID).orEmpty()
         val incomingInitialTab = MainNavTab.fromExtra(
             intent.getStringExtra(EXTRA_INITIAL_TAB),
-            default = MainNavTab.EXPENSES
+            default = MainNavTab.OVERVIEW
         )
 
         householdIdState = savedInstanceState?.getString(STATE_HOUSEHOLD_ID)
@@ -157,6 +159,15 @@ private fun HouseholdHostRoute(
     val repaymentState by repaymentViewModel.uiState.collectAsState()
     val hasUnreadNotifications =
         overviewState.hasUnreadNotifications || repaymentState.hasUnreadNotifications
+    val headerHouseholdName = overviewState.householdName.ifBlank { repaymentState.householdName }
+    val headerUserInitials = repaymentState.userInitials.ifBlank {
+        overviewState.userName
+            .trim()
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+    }
 
     val currentTab by rememberUpdatedState(selectedTab)
     val currentOverviewLoaded by rememberUpdatedState(overviewState.householdId != null)
@@ -309,7 +320,11 @@ private fun HouseholdHostRoute(
         onTabSelected(initialTab)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -367,7 +382,15 @@ private fun HouseholdHostRoute(
                             }
                         )
 
-                        MainNavTab.BUDGETS -> BudgetPlaceholderScreen()
+                        MainNavTab.BUDGETS -> BudgetPlaceholderScreen(
+                            householdName = headerHouseholdName,
+                            userInitials = headerUserInitials,
+                            hasUnreadNotifications = hasUnreadNotifications,
+                            onNotificationsClick = { showNotifications = !showNotifications },
+                            onSettingsClick = {
+                                AppNavigator.toHouseholdDetails(context, currentHouseholdId)
+                            }
+                        )
 
                         MainNavTab.REPAYMENTS -> RepaymentHistoryRoute(
                             householdId = currentHouseholdId,
