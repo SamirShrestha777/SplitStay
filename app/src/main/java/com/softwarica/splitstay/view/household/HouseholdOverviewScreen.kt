@@ -2,11 +2,13 @@ package com.softwarica.splitstay.view.household
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,12 +27,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,12 +48,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.softwarica.splitstay.model.BudgetSummary
 import com.softwarica.splitstay.ui.theme.SplitStayClayBg
 import com.softwarica.splitstay.ui.theme.SplitStayClayFg
 import com.softwarica.splitstay.ui.theme.SplitStaySandBg
 import com.softwarica.splitstay.ui.theme.SplitStaySandFg
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
 import com.softwarica.splitstay.view.components.SplitStayHeader
+import com.softwarica.splitstay.viewmodel.budget.currentBudgetMonth
+import com.softwarica.splitstay.viewmodel.budget.formatBudgetMonthName
+import com.softwarica.splitstay.viewmodel.budget.formatBudgetNpr
+import com.softwarica.splitstay.viewmodel.budget.formatBudgetStatusText
 import com.softwarica.splitstay.viewmodel.household.HouseholdOverviewViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -101,6 +110,7 @@ fun HouseholdOverviewRoute(
     HouseholdOverviewScreen(
         state = state,
         onRetry = viewModel::load,
+        onRetryBudget = viewModel::retryBudget,
         onNotifications = onNotificationsClick,
         onAddExpense = onAddExpenseClick,
         onSettleUp = onSettleUpClick,
@@ -114,6 +124,7 @@ fun HouseholdOverviewRoute(
 fun HouseholdOverviewScreen(
     state: HouseholdOverviewUiState,
     onRetry: () -> Unit = {},
+    onRetryBudget: () -> Unit = {},
     onNotifications: () -> Unit = {},
     onAddExpense: () -> Unit = {},
     onSettleUp: () -> Unit = {},
@@ -188,7 +199,19 @@ fun HouseholdOverviewScreen(
             } else {
                 item { BalanceCard(state.totalYouOwe, state.totalOwedToYou, onReviewRepayments) }
                 item { QuickActions(onAddExpense, onSettleUp, onBudgets) }
-                item { BudgetSection(spent = state.spentThisMonth, limit = state.budgetLimit, onManage = onBudgets) }
+                item {
+                    BudgetSection(
+                        summary = state.budgetSummary ?: BudgetSummary(
+                            month = currentBudgetMonth(),
+                            amountLimit = state.budgetLimit,
+                            spent = state.spentThisMonth
+                        ),
+                        budgetError = state.budgetError,
+                        isBudgetLoading = state.isBudgetLoading,
+                        onRetryBudget = onRetryBudget,
+                        onManage = onBudgets
+                    )
+                }
                 item {
                     SectionTitle("Recent expenses", "See all", onSeeAll)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -248,6 +271,7 @@ private fun BalanceCard(youOwe: Double, owedToYou: Double, onReviewRepayments: (
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
                     .clickable(onClick = onReviewRepayments)
                     .padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -348,22 +372,39 @@ private fun SectionTitle(title: String, action: String, onAction: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f)
         )
-        Text(
-            text = action,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+        Box(
             modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onAction)
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-        )
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = action,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 
 @Composable
-private fun BudgetSection(spent: Double, limit: Double?, onManage: () -> Unit) {
-    val progress = if (limit != null && limit > 0) (spent / limit).toFloat() else null
-    val month = SimpleDateFormat("MMMM", Locale.US).format(Date())
+private fun BudgetSection(
+    summary: BudgetSummary,
+    budgetError: String?,
+    isBudgetLoading: Boolean,
+    onRetryBudget: () -> Unit,
+    onManage: () -> Unit
+) {
+    val month = formatBudgetMonthName(summary.month)
+    val limit = summary.amountLimit
+    val accentColor = if (summary.isOverBudget) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val statusText = formatBudgetStatusText(summary)
 
     Column {
         SectionTitle("$month budget", "Manage", onManage)
@@ -374,58 +415,107 @@ private fun BudgetSection(spent: Double, limit: Double?, onManage: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row {
                     Text(
-                        text = money(spent),
+                        text = formatBudgetNpr(summary.spent),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.alignByBaseline()
                     )
-                    if (limit != null) Text(
-                        text = " of ${money(limit)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.alignByBaseline()
-                    )
+                    if (summary.hasBudget && limit != null && budgetError == null) {
+                        Text(
+                            text = " of ${formatBudgetNpr(limit)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                    }
                 }
-                if (progress != null) {
+                if (summary.hasBudget && budgetError == null) {
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .height(6.dp)
+                            .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                     ) {
                         Box(
                             Modifier
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .fillMaxWidth(summary.progress)
                                 .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                .background(accentColor, CircleShape)
                         )
                     }
                 }
             }
-            if (progress != null) {
+            if (summary.hasBudget && budgetError == null) {
                 Spacer(Modifier.width(16.dp))
                 Text(
-                    text = "${(progress * 100).toInt()}%",
+                    text = "${(summary.progress * 100).toInt()}%",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = accentColor
                 )
             }
         }
-        if (limit != null) {
-            Spacer(Modifier.height(4.dp))
-            val left = limit - spent
-            Text(
-                text = if (left >= 0) "${money(left)} remains" else "${money(-left)} over budget",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (budgetError != null) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.WarningAmber,
+                    contentDescription = "Budget load error",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = budgetError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onRetryBudget,
+                    enabled = !isBudgetLoading,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
+                    Text(text = if (isBudgetLoading) "Retrying..." else "Retry")
+                }
+            }
+        } else if (statusText != null) {
+            Spacer(Modifier.height(8.dp))
+            if (summary.isOverBudget) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = "Over budget warning",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            } else {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         HorizontalDivider(
             modifier = Modifier.padding(top = 12.dp, bottom = 16.dp),
@@ -490,6 +580,27 @@ private fun ExpenseRow(expense: RecentExpenseItem, index: Int) {
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun HouseholdOverviewOverBudgetPreview() {
+    SplitStayTheme {
+        HouseholdOverviewScreen(
+            HouseholdOverviewUiState(
+                householdId = "preview",
+                householdName = "Kupondole Flat",
+                userName = "Aarav Sharma",
+                totalYouOwe = 4875.0,
+                totalOwedToYou = 2430.0,
+                spentThisMonth = 43500.0,
+                budgetLimit = 40000.0,
+                recentExpenses = listOf(
+                    RecentExpenseItem("1", "March rent", "Priya", false, "2026-03-04T06:00:00", 18000.0, 4500.0, 0.0)
+                )
+            )
+        )
     }
 }
 
