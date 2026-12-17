@@ -208,7 +208,7 @@ private fun HouseholdHostRoute(
         if (currentTab == MainNavTab.OVERVIEW || currentOverviewLoaded) {
             refreshOverviewIfNeeded(force = true)
         }
-        budgetViewModel.refresh()
+        budgetViewModel.refresh(force = true)
         refreshRepaymentsIfNeeded(force = true)
     }
 

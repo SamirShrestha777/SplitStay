@@ -1,5 +1,7 @@
 package com.softwarica.splitstay.view.household
 
+import com.softwarica.splitstay.model.BudgetSummary
+
 data class RecentExpenseItem(
     val id: String,
     val title: String,
@@ -21,6 +23,9 @@ data class HouseholdOverviewUiState(
     val totalOwedToYou: Double = 0.0,
     val spentThisMonth: Double = 0.0,
     val budgetLimit: Double? = null,
+    val budgetSummary: BudgetSummary? = null,
+    val budgetError: String? = null,
+    val isBudgetLoading: Boolean = false,
     val recentExpenses: List<RecentExpenseItem> = emptyList(),
     val hasUnreadNotifications: Boolean = false
 )
