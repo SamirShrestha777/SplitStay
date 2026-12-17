@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.softwarica.splitstay.model.ExpenseHistoryItem
+import com.softwarica.splitstay.repository.BudgetRepository
+import com.softwarica.splitstay.repository.BudgetRepositoryImpl
 import com.softwarica.splitstay.repository.ExpenseRepository
 import com.softwarica.splitstay.repository.ExpenseRepositoryImpl
 import com.softwarica.splitstay.repository.HouseholdDetailsRepository
@@ -11,12 +13,15 @@ import com.softwarica.splitstay.repository.RepaymentRepository
 import com.softwarica.splitstay.repository.RepaymentRepositoryImpl
 import com.softwarica.splitstay.view.household.HouseholdOverviewUiState
 import com.softwarica.splitstay.view.household.RecentExpenseItem
+import com.softwarica.splitstay.viewmodel.budget.currentBudgetMonth
+import com.softwarica.splitstay.viewmodel.budget.friendlyBudgetErrorMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -27,17 +32,27 @@ class HouseholdOverviewViewModel(
     private val requestedHouseholdId: String?,
     private val expenseRepository: ExpenseRepository,
     private val repaymentRepository: RepaymentRepository,
-    private val householdRepository: HouseholdDetailsRepository
+    private val householdRepository: HouseholdDetailsRepository,
+    private val budgetRepository: BudgetRepository = BudgetRepositoryImpl()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HouseholdOverviewUiState(isLoading = true))
     val uiState: StateFlow<HouseholdOverviewUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var budgetRetryJob: Job? = null
 
     fun load() {
         loadJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        budgetRetryJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                errorMessage = null,
+                budgetError = null,
+                isBudgetLoading = false
+            )
+        }
 
         loadJob = viewModelScope.launch {
             try {
@@ -48,6 +63,45 @@ class HouseholdOverviewViewModel(
                 _uiState.update {
                     it.copy(isLoading = false, errorMessage = "Couldn't load your household.")
                 }
+            }
+        }
+    }
+
+    fun retryBudget() {
+        val current = _uiState.value
+        val householdId = current.householdId ?: return
+        if (current.isLoading || current.isBudgetLoading || budgetRetryJob?.isActive == true) {
+            return
+        }
+
+        _uiState.update { it.copy(isBudgetLoading = true, budgetError = null) }
+        budgetRetryJob = viewModelScope.launch {
+            try {
+                val result = budgetRepository.getMonthSummary(householdId, currentBudgetMonth())
+                if (!isActive) return@launch
+                result.fold(
+                    onSuccess = { summary ->
+                        _uiState.update {
+                            it.copy(
+                                spentThisMonth = summary.spent,
+                                budgetLimit = summary.amountLimit,
+                                budgetSummary = summary,
+                                budgetError = null,
+                                isBudgetLoading = false
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        _uiState.update {
+                            it.copy(
+                                budgetError = friendlyBudgetErrorMessage(error),
+                                isBudgetLoading = false
+                            )
+                        }
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
             }
         }
     }
@@ -63,6 +117,9 @@ class HouseholdOverviewViewModel(
         val householdName = repaymentRepository.getHouseholdName(householdId).getOrThrow()
         val pending = repaymentRepository.getPendingRepayments(householdId).getOrThrow()
         val expenses = expensesSince(householdId, startOfMonthUtc())
+        val budgetResult = budgetRepository.getMonthSummary(householdId, currentBudgetMonth())
+        val budgetSummary = budgetResult.getOrNull()
+        val budgetError = budgetResult.exceptionOrNull()?.let { friendlyBudgetErrorMessage(it) }
 
         val recent = expenses.latest.map { expense ->
             val open = pending.filter { it.expenseId == expense.id }
@@ -87,7 +144,10 @@ class HouseholdOverviewViewModel(
             userName = userName,
             totalYouOwe = pending.filter { it.fromUserId == me }.sumOf { it.amount },
             totalOwedToYou = pending.filter { it.toUserId == me }.sumOf { it.amount },
-            spentThisMonth = expenses.monthTotal,
+            spentThisMonth = budgetSummary?.spent ?: expenses.monthTotal,
+            budgetLimit = budgetSummary?.amountLimit,
+            budgetSummary = budgetSummary,
+            budgetError = budgetError,
             recentExpenses = recent,
             hasUnreadNotifications = notifications.any { !it.isRead }
         )
@@ -138,13 +198,18 @@ class HouseholdOverviewViewModel(
         private val householdId: String? = null,
         private val expenseRepository: ExpenseRepository = ExpenseRepositoryImpl(),
         private val repaymentRepository: RepaymentRepository = RepaymentRepositoryImpl(),
-        private val householdRepository: HouseholdDetailsRepository = HouseholdDetailsRepository()
+        private val householdRepository: HouseholdDetailsRepository = HouseholdDetailsRepository(),
+        private val budgetRepository: BudgetRepository = BudgetRepositoryImpl()
     ) : ViewModelProvider.Factory {
 
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             HouseholdOverviewViewModel(
-                householdId, expenseRepository, repaymentRepository, householdRepository
+                householdId,
+                expenseRepository,
+                repaymentRepository,
+                householdRepository,
+                budgetRepository
             ) as T
     }
 
