@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,40 +25,41 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.softwarica.splitstay.view.household.CardBackground
-import com.softwarica.splitstay.view.household.InputBorder
-import com.softwarica.splitstay.view.household.PrimaryGreen
-import com.softwarica.splitstay.view.household.ScreenBackground
-import com.softwarica.splitstay.view.household.SubtitleGray
-import com.softwarica.splitstay.view.household.TitleColor
+import com.softwarica.splitstay.view.components.SplitStayHeader
 
 /**
  * Placeholder destination for the Budgets bottom-bar tab until budget management is implemented.
  */
 @Composable
 fun BudgetPlaceholderScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    householdName: String = "",
+    userInitials: String = "",
+    hasUnreadNotifications: Boolean = false,
+    onNotificationsClick: () -> Unit = {},
+    onSettingsClick: (() -> Unit)? = null,
+    onProfileClick: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ScreenBackground)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Text(
-            text = "Budgets",
-            color = TitleColor,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 12.dp)
+        SplitStayHeader(
+            householdName = householdName,
+            title = "Budgets",
+            userInitials = userInitials,
+            hasUnreadNotifications = hasUnreadNotifications,
+            onNotificationsClick = onNotificationsClick,
+            onSettingsClick = onSettingsClick,
+            onProfileClick = onProfileClick
         )
 
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -66,20 +67,20 @@ fun BudgetPlaceholderScreen(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(CardBackground)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
                     .border(
                         width = 1.dp,
-                        color = InputBorder,
-                        shape = RoundedCornerShape(18.dp)
+                        color = MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(16.dp)
                     )
-                    .padding(horizontal = 24.dp, vertical = 28.dp)
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(48.dp)
                         .background(
-                            color = PrimaryGreen.copy(alpha = 0.1f),
+                            color = MaterialTheme.colorScheme.primaryContainer,
                             shape = CircleShape
                         ),
                     contentAlignment = Alignment.Center
@@ -87,28 +88,27 @@ fun BudgetPlaceholderScreen(
                     Icon(
                         imageVector = Icons.Outlined.AccountBalanceWallet,
                         contentDescription = null,
-                        tint = PrimaryGreen,
-                        modifier = Modifier.size(26.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Budgets coming soon",
-                    color = TitleColor,
-                    fontSize = 18.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = "Monthly household spending limits and tracking will appear here.",
-                    color = SubtitleGray,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
