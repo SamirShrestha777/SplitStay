@@ -1,28 +1,32 @@
 package com.softwarica.splitstay.view.repayment
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,23 +35,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.model.AppNotification
+import com.softwarica.splitstay.ui.theme.SplitStayClayBg
+import com.softwarica.splitstay.ui.theme.SplitStayClayFg
+import com.softwarica.splitstay.ui.theme.SplitStayMint
+import com.softwarica.splitstay.ui.theme.SplitStaySandBg
+import com.softwarica.splitstay.ui.theme.SplitStaySandFg
+import com.softwarica.splitstay.ui.theme.SplitStaySlateBg
+import com.softwarica.splitstay.ui.theme.SplitStaySlateFg
+import com.softwarica.splitstay.ui.theme.SplitStayTeal
+import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
 import java.util.Locale
-
-private val ScreenBackground = Color(0xFFFFFCF2)
-private val TitleColor = Color(0xFF183D32)
-private val PrimaryGreen = Color(0xFF315F50)
-private val SubtitleGray = Color(0xFF85877D)
-private val InputBorder = Color(0xFFE8E4D8)
 
 data class RepaymentItem(
     val id: String,
@@ -134,20 +139,19 @@ fun RepaymentHistoryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ScreenBackground)
-            .statusBarsPadding()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-
-        RepaymentHeader(
+        SplitStayHeader(
             householdName = state.householdName,
+            title = "Repayments",
             userInitials = state.userInitials,
             hasUnreadNotifications = state.hasUnreadNotifications,
             onNotificationsClick = onNotificationsClick,
-            onHouseholdSettingsClick = onHouseholdSettingsClick,
+            onSettingsClick = onHouseholdSettingsClick,
             onProfileClick = onProfileClick
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Box(
             modifier = Modifier
@@ -157,7 +161,7 @@ fun RepaymentHistoryScreen(
             when {
                 state.isLoading && !hasData -> {
                     CircularProgressIndicator(
-                        color = PrimaryGreen,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .align(Alignment.Center)
                             .size(36.dp)
@@ -166,29 +170,42 @@ fun RepaymentHistoryScreen(
 
                 state.errorMessage != null && !hasData -> {
                     Column(
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = state.errorMessage,
-                            color = SubtitleGray,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 25.dp)
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                        Button(onClick = onRetryClick) {
-                            Text("Retry")
+                        Button(
+                            onClick = onRetryClick,
+                            modifier = Modifier.height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text(
+                                text = "Retry",
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                 }
 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
-
                         if (state.youOwe.isNotEmpty()) {
                             item {
                                 SectionHeader(
@@ -201,7 +218,6 @@ fun RepaymentHistoryScreen(
                                 items = state.youOwe,
                                 key = { "owe_${it.id}" }
                             ) { item ->
-
                                 RepaymentRow(
                                     item = item,
                                     tintIndex = state.youOwe.indexOf(item),
@@ -232,7 +248,6 @@ fun RepaymentHistoryScreen(
                                 items = state.youAreOwed,
                                 key = { "owed_${it.id}" }
                             ) { item ->
-
                                 RepaymentRow(
                                     item = item,
                                     tintIndex = state.youAreOwed.indexOf(item) +
@@ -267,11 +282,12 @@ fun RepaymentHistoryScreen(
                             item {
                                 Text(
                                     text = "You're all settled up.",
-                                    color = SubtitleGray,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(45.dp)
+                                        .padding(horizontal = 20.dp, vertical = 24.dp)
                                 )
                             }
                         }
@@ -279,121 +295,16 @@ fun RepaymentHistoryScreen(
                         item {
                             Text(
                                 text = "Payments happen outside SplitStay. Marking an item paid updates the household record.",
-                                color = SubtitleGray,
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(
-                                    horizontal = 30.dp,
-                                    vertical = 24.dp
-                                )
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 24.dp)
                             )
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RepaymentHeader(
-    householdName: String,
-    userInitials: String,
-    hasUnreadNotifications: Boolean,
-    onNotificationsClick: () -> Unit,
-    onHouseholdSettingsClick: () -> Unit,
-    onProfileClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-            Text(
-                text = householdName,
-                color = SubtitleGray,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-                text = "Repayments",
-                color = TitleColor,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFF0EDE3))
-                .clickable(onClick = onNotificationsClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Notifications,
-                contentDescription = "Open Notifications",
-                tint = Color.Black,
-                modifier = Modifier.size(24.dp)
-            )
-
-            if (hasUnreadNotifications) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 9.dp, end = 10.dp)
-                        .size(9.dp)
-                        .background(
-                            Color(0xFFD9A441),
-                            CircleShape
-                        )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFF0EDE3))
-                .clickable(onClick = onHouseholdSettingsClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = "Household Settings",
-                tint = TitleColor,
-                modifier = Modifier.size(25.dp)
-            )
-        }
-
-        if (userInitials.isNotBlank()) {
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFD9E7E0))
-                    .clickable(onClick = onProfileClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = userInitials,
-                    color = TitleColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }
@@ -410,31 +321,30 @@ private fun SectionHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = title,
-                color = TitleColor,
-                fontSize = 20.sp,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f)
             )
 
             Text(
                 text = "${formatNpr(total)} total",
-                color = PrimaryGreen,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
 }
 
 private val avatarStyles = listOf(
-    Color(0xFFEFD7C9) to Color(0xFF9A5B45),
-    Color(0xFFD9E7E0) to Color(0xFF2F5D56),
-    Color(0xFFF5EBCB) to Color(0xFF8A6A1F),
-    Color(0xFFDCE8EE) to Color(0xFF4F7088)
+    SplitStayClayBg to SplitStayClayFg,
+    SplitStayMint to SplitStayTeal,
+    SplitStaySandBg to SplitStaySandFg,
+    SplitStaySlateBg to SplitStaySlateFg
 )
 
 @Composable
@@ -453,99 +363,121 @@ private fun RepaymentRow(
     Column {
         DividerLine()
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .background(bg),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = item.initials,
-                    color = fg,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(bg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = item.initials,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = fg
+                    )
+                }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = item.name,
-                    color = TitleColor,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                Text(
-                    text = item.description,
-                    color = SubtitleGray,
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                    Text(
+                        text = item.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-            Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Column(
-                horizontalAlignment = Alignment.End
-            ) {
                 Text(
                     text = formatNpr(item.amount),
-                    color = TitleColor,
-                    fontSize = 17.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1
                 )
+            }
 
-                Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (isBusy) {
-                    CircularProgressIndicator(
-                        color = PrimaryGreen,
-                        modifier = Modifier.size(17.dp),
-                        strokeWidth = 2.dp
-                    )
+                    Box(
+                        modifier = Modifier.height(48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                    }
                 } else {
-                    Text(
-                        text = actionLabel,
-                        color = if (enabled) PrimaryGreen else SubtitleGray,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clickable(
-                                enabled = enabled,
-                                onClick = onActionClick
-                            )
-                            .padding(vertical = 3.dp)
-                    )
-
                     if (secondaryLabel != null) {
+                        OutlinedButton(
+                            onClick = onSecondaryClick,
+                            enabled = enabled,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = secondaryLabel,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    FilledTonalButton(
+                        onClick = onActionClick,
+                        enabled = enabled,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
                         Text(
-                            text = secondaryLabel,
-                            color = Color(0xFFB65D55),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clickable(
-                                    enabled = enabled,
-                                    onClick = onSecondaryClick
-                                )
-                                .padding(vertical = 3.dp)
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
@@ -556,11 +488,8 @@ private fun RepaymentRow(
 
 @Composable
 private fun DividerLine() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(1.dp)
-            .background(InputBorder)
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        color = MaterialTheme.colorScheme.outline
     )
 }
