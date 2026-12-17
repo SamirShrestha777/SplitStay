@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,7 @@ import com.softwarica.splitstay.viewmodel.budget.BudgetUiState
 import com.softwarica.splitstay.viewmodel.budget.BudgetViewModel
 import com.softwarica.splitstay.viewmodel.budget.formatBudgetMonthLabel
 import com.softwarica.splitstay.viewmodel.budget.formatBudgetNpr
+import com.softwarica.splitstay.viewmodel.budget.formatBudgetStatusText
 import java.time.YearMonth
 
 @Composable
@@ -340,11 +342,22 @@ private fun BudgetContentCard(summary: BudgetSummary) {
                 color = accentColor
             )
             if (summary.isOverBudget) {
-                Text(
-                    text = "Over budget by ${formatBudgetNpr(summary.overAmount)}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = "Over budget warning",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = formatBudgetStatusText(summary).orEmpty(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
 
