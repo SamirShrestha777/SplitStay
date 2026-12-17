@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,13 +33,18 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -75,17 +79,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.repository.HouseholdDetailsRepository
 import com.softwarica.splitstay.repository.SupabaseClientProvider
-import com.softwarica.splitstay.view.household.CardBackground
-import com.softwarica.splitstay.view.household.ErrorRed
-import com.softwarica.splitstay.view.household.InputBorder
-import com.softwarica.splitstay.view.household.PrimaryGreen
-import com.softwarica.splitstay.view.household.ScreenBackground
-import com.softwarica.splitstay.view.household.SubtitleGray
-import com.softwarica.splitstay.view.household.TitleColor
+import com.softwarica.splitstay.ui.theme.SplitStayClayBg
+import com.softwarica.splitstay.ui.theme.SplitStayClayFg
+import com.softwarica.splitstay.ui.theme.SplitStayMint
+import com.softwarica.splitstay.ui.theme.SplitStaySandBg
+import com.softwarica.splitstay.ui.theme.SplitStaySandFg
+import com.softwarica.splitstay.ui.theme.SplitStaySlateBg
+import com.softwarica.splitstay.ui.theme.SplitStaySlateFg
+import com.softwarica.splitstay.ui.theme.SplitStayTeal
+import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryRowUi
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryUiState
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
@@ -222,344 +227,283 @@ fun ExpenseHistoryScreen(
         }
     }
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(ScreenBackground)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Column(
+        SplitStayHeader(
+            householdName = householdName,
+            title = "Expenses",
+            userInitials = userInitials,
+            hasUnreadNotifications = hasUnreadNotifications,
+            onNotificationsClick = onNotificationsClick,
+            onSettingsClick = onSettingsClick,
+            onProfileClick = onProfileClick
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header: household name + title on the left; bell, settings and avatar on the right
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (householdName.isNotBlank()) {
-                        Text(
-                            text = householdName,
-                            color = SubtitleGray,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(
-                        text = "Expenses",
-                        color = TitleColor,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+            FilterChip(
+                label = "All",
+                selected = filter == FILTER_ALL,
+                onClick = { filter = FILTER_ALL }
+            )
+            FilterChip(
+                label = "You paid",
+                selected = filter == FILTER_PAID,
+                onClick = { filter = FILTER_PAID }
+            )
+            FilterChip(
+                label = "You owe",
+                selected = filter == FILTER_OWE,
+                onClick = { filter = FILTER_OWE }
+            )
+        }
 
-                HeaderIconButton(
-                    icon = Icons.Outlined.Notifications,
-                    contentDescription = "Notifications",
-                    onClick = onNotificationsClick,
-                    showDot = hasUnreadNotifications
-                )
+        Spacer(modifier = Modifier.height(16.dp))
 
-                Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "RECENT",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
-                HeaderIconButton(
-                    icon = Icons.Outlined.Settings,
-                    contentDescription = "Household settings",
-                    onClick = onSettingsClick
-                )
-
-                if (userInitials.isNotBlank()) {
-                    Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            when {
+                uiState.isLoading && uiState.expenses.isEmpty() -> {
                     Box(
-                        modifier = Modifier
-                            .size(HEADER_BUTTON_SIZE)
-                            .clip(CircleShape)
-                            .background(Color(0xFFD9E7E0))
-                            .clickable(onClick = onProfileClick),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = userInitials,
-                            color = Color(0xFF2F5D56),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp),
+                            strokeWidth = 3.dp
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    label = "All",
-                    selected = filter == FILTER_ALL,
-                    onClick = { filter = FILTER_ALL }
-                )
-                FilterChip(
-                    label = "You paid",
-                    selected = filter == FILTER_PAID,
-                    onClick = { filter = FILTER_PAID }
-                )
-                FilterChip(
-                    label = "You owe",
-                    selected = filter == FILTER_OWE,
-                    onClick = { filter = FILTER_OWE }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "RECENT",
-                color = SubtitleGray,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(horizontal = 20.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(InputBorder)
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                when {
-                    uiState.isLoading && uiState.expenses.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                uiState.errorMessage != null && uiState.expenses.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 20.dp)
                         ) {
-                            CircularProgressIndicator(
-                                color = PrimaryGreen,
-                                modifier = Modifier.size(36.dp),
-                                strokeWidth = 3.dp
+                            Text(
+                                text = uiState.errorMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
-                        }
-                    }
-
-                    uiState.errorMessage != null && uiState.expenses.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = uiState.errorMessage,
-                                    color = SubtitleGray,
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(horizontal = 32.dp)
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onRetryClick,
+                                modifier = Modifier.height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
                                 )
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Button(
-                                    onClick = onRetryClick,
-                                    modifier = Modifier.height(44.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = PrimaryGreen,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Text(
-                                        text = "Retry",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                }
+                            ) {
+                                Text(
+                                    text = "Retry",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
                             }
                         }
                     }
+                }
 
-                    uiState.expenses.isEmpty() -> {
-                        Box(
+                uiState.expenses.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 24.dp),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outline,
+                                    shape = RoundedCornerShape(16.dp)
+                                )
+                                .padding(horizontal = 20.dp, vertical = 24.dp)
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "No expenses yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Shared household expenses will show up here newest first.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onAddExpenseClick,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(CardBackground)
-                                    .border(
-                                        width = 1.dp,
-                                        color = InputBorder,
-                                        shape = RoundedCornerShape(18.dp)
-                                    )
-                                    .padding(horizontal = 22.dp, vertical = 24.dp)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .background(
-                                            color = PrimaryGreen.copy(alpha = 0.1f),
-                                            shape = CircleShape
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ReceiptLong,
-                                        contentDescription = null,
-                                        tint = PrimaryGreen,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "No expenses yet",
-                                    color = TitleColor,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
+                                    text = "Add expense",
+                                    style = MaterialTheme.typography.labelLarge
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "Shared household expenses will show up here newest first.",
-                                    color = SubtitleGray,
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(18.dp))
-                                Button(
-                                    onClick = onAddExpenseClick,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(46.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = PrimaryGreen,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Text(
-                                        text = "Add expense",
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
                         }
                     }
+                }
 
-                    else -> {
-                        PullToRefreshBox(
-                            isRefreshing = uiState.isRefreshing,
-                            onRefresh = onReloadClick,
-                            modifier = Modifier.fillMaxSize()
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = uiState.isRefreshing,
+                        onRefresh = onReloadClick,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScrollbar(
+                                    state = listState,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                ),
+                            contentPadding = PaddingValues(bottom = 96.dp)
                         ) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScrollbar(
-                                        state = listState,
-                                        color = PrimaryGreen.copy(alpha = 0.6f)
-                                    ),
-                                contentPadding = PaddingValues(bottom = 88.dp)
-                            ) {
-                                if (visibleExpenses.isEmpty()) {
-                                    item(key = "no_match") {
-                                        Text(
-                                            text = "No expenses match this filter.",
-                                            color = SubtitleGray,
-                                            fontSize = 14.sp,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(32.dp)
+                            if (visibleExpenses.isEmpty()) {
+                                item(key = "no_match") {
+                                    Text(
+                                        text = "No expenses match this filter.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 24.dp)
+                                    )
+                                }
+                            }
+
+                            itemsIndexed(
+                                items = visibleExpenses,
+                                key = { _, item -> item.id }
+                            ) { index, expense ->
+                                ExpenseHistoryRow(
+                                    item = expense,
+                                    status = rowStatus(expense),
+                                    tintIndex = index,
+                                    onClick = { onExpenseClick(expense.id) },
+                                    onLongClick = if (expense.canEdit) {
+                                        { onDeleteClick(expense.id) }
+                                    } else {
+                                        null
+                                    },
+                                    onEditClick = { onEditClick(expense.id) },
+                                    onDeleteClick = { onDeleteClick(expense.id) }
+                                )
+                            }
+
+                            if (uiState.isLoadingMore) {
+                                item(key = "loading_more") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(24.dp),
+                                            strokeWidth = 2.5.dp
                                         )
                                     }
                                 }
-
-                                itemsIndexed(
-                                    items = visibleExpenses,
-                                    key = { _, item -> item.id }
-                                ) { index, expense ->
-                                    ExpenseHistoryRow(
-                                        item = expense,
-                                        status = rowStatus(expense),
-                                        tintIndex = index,
-                                        onClick = { onExpenseClick(expense.id) },
-                                        onLongClick = if (expense.canEdit) {
-                                            { onDeleteClick(expense.id) }
-                                        } else {
-                                            null
-                                        },
-                                        onEditClick = { onEditClick(expense.id) },
-                                        onDeleteClick = { onDeleteClick(expense.id) }
-                                    )
+                            } else if (uiState.loadMoreError != null) {
+                                item(key = "load_more_error") {
+                                    Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                                        LoadMoreErrorFooter(
+                                            message = uiState.loadMoreError,
+                                            onRetryClick = onRetryLoadMoreClick
+                                        )
+                                    }
                                 }
-
-                                if (uiState.isLoadingMore) {
-                                    item(key = "loading_more") {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 16.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            CircularProgressIndicator(
-                                                color = PrimaryGreen,
-                                                modifier = Modifier.size(24.dp),
-                                                strokeWidth = 2.5.dp
+                            } else if (!uiState.hasMore) {
+                                item(key = "add_another") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                                            .height(52.dp)
+                                            .dashedBorder(
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                                14.dp
                                             )
-                                        }
-                                    }
-                                } else if (uiState.loadMoreError != null) {
-                                    item(key = "load_more_error") {
-                                        Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                                            LoadMoreErrorFooter(
-                                                message = uiState.loadMoreError,
-                                                onRetryClick = onRetryLoadMoreClick
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable(onClick = onAddExpenseClick),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Add,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onBackground,
+                                                modifier = Modifier.size(20.dp)
                                             )
-                                        }
-                                    }
-                                } else if (!uiState.hasMore) {
-                                    item(key = "add_another") {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 20.dp, vertical = 16.dp)
-                                                .height(52.dp)
-                                                .dashedBorder(PrimaryGreen.copy(alpha = 0.45f), 14.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .clickable(onClick = onAddExpenseClick),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Add,
-                                                    contentDescription = null,
-                                                    tint = TitleColor,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "Add another expense",
-                                                    color = TitleColor,
-                                                    fontSize = 14.sp
-                                                )
-                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "Add another expense",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onBackground
+                                            )
                                         }
                                     }
                                 }
@@ -567,48 +511,44 @@ fun ExpenseHistoryScreen(
                         }
                     }
                 }
+            }
 
-                if (uiState.expenses.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 16.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(PrimaryGreen)
-                            .clickable(onClick = onAddExpenseClick)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            if (uiState.expenses.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddExpenseClick,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 16.dp),
+                    icon = {
                         Icon(
                             imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            contentDescription = null
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    },
+                    text = {
                         Text(
                             text = "Add expense",
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
-                }
+                )
+            }
 
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 80.dp)
-                ) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = TitleColor,
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.onBackground,
+                    contentColor = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp)
+                )
             }
         }
     }
@@ -635,9 +575,6 @@ private const val FILTER_ALL = 0
 private const val FILTER_PAID = 1
 private const val FILTER_OWE = 2
 
-private val HEADER_BUTTON_SIZE = 42.dp
-private val ACTION_ICON_BOX = 26.dp
-
 private data class TileStyle(
     val icon: ImageVector,
     val background: Color,
@@ -645,46 +582,11 @@ private data class TileStyle(
 )
 
 private val tileStyles = listOf(
-    TileStyle(Icons.Outlined.Home, Color(0xFFD9E7E0), Color(0xFF2F5D56)),
-    TileStyle(Icons.AutoMirrored.Outlined.ReceiptLong, Color(0xFFF5EBCB), Color(0xFF8A6A1F)),
-    TileStyle(Icons.Outlined.AccountBalanceWallet, Color(0xFFEFD7C9), Color(0xFF9A5B45)),
-    TileStyle(Icons.AutoMirrored.Outlined.ReceiptLong, Color(0xFFDCE8EE), Color(0xFF4F7088))
+    TileStyle(Icons.Outlined.Home, SplitStayMint, SplitStayTeal),
+    TileStyle(Icons.AutoMirrored.Outlined.ReceiptLong, SplitStaySandBg, SplitStaySandFg),
+    TileStyle(Icons.Outlined.AccountBalanceWallet, SplitStayClayBg, SplitStayClayFg),
+    TileStyle(Icons.AutoMirrored.Outlined.ReceiptLong, SplitStaySlateBg, SplitStaySlateFg)
 )
-
-@Composable
-private fun HeaderIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    showDot: Boolean = false
-) {
-    Box(
-        modifier = Modifier
-            .size(HEADER_BUTTON_SIZE)
-            .clip(CircleShape)
-            .background(Color(0xFFEDE7D8))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(modifier = Modifier.size(22.dp)) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = TitleColor,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 1.dp, end = 2.dp)
-                        .size(8.dp)
-                        .background(Color(0xFFD9A441), CircleShape)
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun FilterChip(
@@ -695,21 +597,21 @@ private fun FilterChip(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) PrimaryGreen else Color.Transparent)
+            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
             .border(
                 width = 1.dp,
-                color = if (selected) PrimaryGreen else InputBorder,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                 shape = RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else SubtitleGray,
-            fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -726,6 +628,7 @@ private fun ExpenseHistoryRow(
     onDeleteClick: () -> Unit = {}
 ) {
     val style = tileStyles[tintIndex % tileStyles.size]
+    var menuExpanded by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -736,36 +639,13 @@ private fun ExpenseHistoryRow(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Edit + delete icons at the far left of the card
-            if (item.canEdit) {
-                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    RowActionIcon(
-                        icon = Icons.Outlined.Edit,
-                        contentDescription = "Edit expense",
-                        tint = PrimaryGreen,
-                        onClick = onEditClick
-                    )
-                    RowActionIcon(
-                        icon = Icons.Outlined.Delete,
-                        contentDescription = "Delete expense",
-                        tint = ErrorRed,
-                        onClick = onDeleteClick
-                    )
-                }
-            } else {
-                // Keep rows aligned when the user can't edit
-                Spacer(modifier = Modifier.width(ACTION_ICON_BOX))
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(style.background),
                 contentAlignment = Alignment.Center
             ) {
@@ -777,79 +657,121 @@ private fun ExpenseHistoryRow(
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    color = TitleColor,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${item.payerName} paid · ${item.formattedDateTime}",
-                    color = SubtitleGray,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = item.formattedAmount,
-                    color = TitleColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.End,
                     maxLines = 1
                 )
                 if (status != null) {
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = status.text,
-                        color = SubtitleGray,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status.kind == ExpenseRowStatus.Kind.OWED) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         textAlign = TextAlign.End,
                         maxLines = 1
                     )
                 }
             }
+
+            // Fixed-width trailing slot keeps amount edges aligned across editable and non-editable rows.
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                if (item.canEdit) {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.MoreVert,
+                            contentDescription = "Expense options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Edit",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEditClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Delete",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDeleteClick()
+                            }
+                        )
+                    }
+                }
+            }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(InputBorder.copy(alpha = 0.6f))
-        )
-    }
-}
-
-@Composable
-private fun RowActionIcon(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(ACTION_ICON_BOX)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            color = MaterialTheme.colorScheme.outline
         )
     }
 }
@@ -863,33 +785,32 @@ private fun LoadMoreErrorFooter(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(CardBackground)
+            .background(MaterialTheme.colorScheme.surface)
             .border(
                 width = 1.dp,
-                color = ErrorRed.copy(alpha = 0.35f),
+                color = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
                 shape = RoundedCornerShape(14.dp)
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = message,
-            color = ErrorRed,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
             modifier = Modifier.weight(1f)
         )
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         OutlinedButton(
             onClick = onRetryClick,
             shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, PrimaryGreen),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
         ) {
             Text(
                 text = "Retry",
-                color = PrimaryGreen,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
@@ -930,7 +851,7 @@ private fun Modifier.verticalScrollbar(
             val avgItem = visible.sumOf { it.size }.toFloat() / visible.size
             val content = avgItem * total
             val offset = state.firstVisibleItemIndex * avgItem +
-                    state.firstVisibleItemScrollOffset
+                state.firstVisibleItemScrollOffset
 
             val thumbHeight = (viewport / content * viewport).coerceAtLeast(24.dp.toPx())
             val thumbTop = (offset / content * viewport)
