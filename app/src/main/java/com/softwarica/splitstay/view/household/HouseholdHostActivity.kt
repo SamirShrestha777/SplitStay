@@ -39,13 +39,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwarica.splitstay.navigation.AppNavigator
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
-import com.softwarica.splitstay.view.budget.BudgetPlaceholderScreen
+import com.softwarica.splitstay.view.budget.BudgetsRoute
 import com.softwarica.splitstay.view.components.MainNavTab
 import com.softwarica.splitstay.view.components.SplitStayBottomBar
 import com.softwarica.splitstay.view.expense.ExpenseDetailActivity
 import com.softwarica.splitstay.view.expense.ExpenseHistoryRoute
 import com.softwarica.splitstay.view.notification.NotificationPopupHost
 import com.softwarica.splitstay.view.repayment.RepaymentHistoryRoute
+import com.softwarica.splitstay.viewmodel.budget.BudgetViewModel
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
 import com.softwarica.splitstay.viewmodel.household.HouseholdOverviewViewModel
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
@@ -154,6 +155,10 @@ private fun HouseholdHostRoute(
         key = "repayments_$householdId",
         factory = RepaymentHistoryViewModel.Factory(householdId)
     )
+    val budgetViewModel: BudgetViewModel = viewModel(
+        key = "budgets_$householdId",
+        factory = BudgetViewModel.Factory(householdId)
+    )
 
     val overviewState by overviewViewModel.uiState.collectAsState()
     val repaymentState by repaymentViewModel.uiState.collectAsState()
@@ -203,6 +208,7 @@ private fun HouseholdHostRoute(
         if (currentTab == MainNavTab.OVERVIEW || currentOverviewLoaded) {
             refreshOverviewIfNeeded(force = true)
         }
+        budgetViewModel.refresh()
         refreshRepaymentsIfNeeded(force = true)
     }
 
@@ -278,7 +284,11 @@ private fun HouseholdHostRoute(
                     refreshRepaymentsIfNeeded(force = false)
                 }
             }
-            MainNavTab.BUDGETS -> Unit
+            MainNavTab.BUDGETS -> {
+                if (prevTab != null && prevTab != MainNavTab.BUDGETS) {
+                    budgetViewModel.refresh()
+                }
+            }
         }
     }
 
@@ -302,7 +312,7 @@ private fun HouseholdHostRoute(
                         headerRefreshKey++
                     }
                     MainNavTab.REPAYMENTS -> refreshRepaymentsIfNeeded(force = false)
-                    MainNavTab.BUDGETS -> Unit
+                    MainNavTab.BUDGETS -> budgetViewModel.refresh()
                 }
             }
         }
@@ -382,7 +392,9 @@ private fun HouseholdHostRoute(
                             }
                         )
 
-                        MainNavTab.BUDGETS -> BudgetPlaceholderScreen(
+                        MainNavTab.BUDGETS -> BudgetsRoute(
+                            householdId = currentHouseholdId,
+                            viewModel = budgetViewModel,
                             householdName = headerHouseholdName,
                             userInitials = headerUserInitials,
                             hasUnreadNotifications = hasUnreadNotifications,
