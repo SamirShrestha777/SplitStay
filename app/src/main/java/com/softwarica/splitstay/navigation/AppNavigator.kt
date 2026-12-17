@@ -4,21 +4,20 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import com.softwarica.splitstay.MainActivity
+import com.softwarica.splitstay.view.components.MainNavTab
 import com.softwarica.splitstay.view.expense.AddExpenseActivity
 import com.softwarica.splitstay.view.expense.DeleteExpenseActivity
 import com.softwarica.splitstay.view.expense.EditExpenseActivity
 import com.softwarica.splitstay.view.expense.ExpenseDetailActivity
-import com.softwarica.splitstay.view.expense.ExpenseHistoryActivity
 import com.softwarica.splitstay.view.forgotpassword.ForgotPasswordActivity
 import com.softwarica.splitstay.view.household.CreateHouseholdActivity
 import com.softwarica.splitstay.view.household.EditHouseholdActivity
 import com.softwarica.splitstay.view.household.HouseholdDetailsActivity
-import com.softwarica.splitstay.view.household.HouseholdOverviewActivity
+import com.softwarica.splitstay.view.household.HouseholdHostActivity
 import com.softwarica.splitstay.view.login.LoginUIActivity
 import com.softwarica.splitstay.view.login.WelcomeUIActivity
 import com.softwarica.splitstay.view.register.RegisterUIActivity
 import com.softwarica.splitstay.view.verifyemail.VerifyEmailActivity
-import com.softwarica.splitstay.view.repayment.RepaymentHistoryActivity
 
 object AppNavigator {
 
@@ -63,6 +62,15 @@ object AppNavigator {
         navigateClearingStack(context, MainActivity::class.java)
     }
 
+    private fun householdHostIntent(
+        context: Context,
+        householdId: String,
+        initialTab: MainNavTab
+    ): Intent = Intent(context, HouseholdHostActivity::class.java).apply {
+        putExtra(HouseholdHostActivity.EXTRA_HOUSEHOLD_ID, householdId)
+        putExtra(HouseholdHostActivity.EXTRA_INITIAL_TAB, initialTab.name)
+    }
+
     fun toExpenseHistoryClearingStack(context: Context, householdId: String) {
         val intent = expenseHistoryIntent(context, householdId).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -73,8 +81,13 @@ object AppNavigator {
     fun householdOverviewIntent(
         context: Context,
         householdId: String
-    ): Intent = Intent(context, HouseholdOverviewActivity::class.java).apply {
-        putExtra("HOUSEHOLD_ID", householdId)
+    ): Intent = householdHostIntent(context, householdId, MainNavTab.OVERVIEW)
+
+    fun toHouseholdOverviewClearingStack(context: Context, householdId: String) {
+        val intent = householdOverviewIntent(context, householdId).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        context.startActivity(intent)
     }
 
     fun toHouseholdOverview(
@@ -180,9 +193,7 @@ object AppNavigator {
     fun expenseHistoryIntent(
         context: Context,
         householdId: String
-    ): Intent = Intent(context, ExpenseHistoryActivity::class.java).apply {
-        putExtra("HOUSEHOLD_ID", householdId)
-    }
+    ): Intent = householdHostIntent(context, householdId, MainNavTab.EXPENSES)
 
     fun toExpenseHistory(
         context: Context,
@@ -200,9 +211,7 @@ object AppNavigator {
     fun repaymentHistoryIntent(
         context: Context,
         householdId: String
-    ): Intent = Intent(context, RepaymentHistoryActivity::class.java).apply {
-        putExtra("HOUSEHOLD_ID", householdId)
-    }
+    ): Intent = householdHostIntent(context, householdId, MainNavTab.REPAYMENTS)
 
     fun toRepaymentHistory(
         context: Context,

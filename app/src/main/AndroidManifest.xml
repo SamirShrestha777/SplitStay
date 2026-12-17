@@ -13,18 +13,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.SplitStay">
 
-        <!-- Welcome Screen: App Launcher -->
+        <!-- Welcome Screen -->
         <activity
             android:name=".view.login.WelcomeUIActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/title_activity_welcome_uiactivity"
-            android:theme="@style/Theme.SplitStay">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.SplitStay" />
 
         <!-- Login -->
         <activity
@@ -126,11 +120,19 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Main Activity (router, opened internally; no deep-link filter) -->
+        <!-- Main Activity (App Launcher & Session Router) -->
         <activity
             android:name=".MainActivity"
-            android:exported="false"
-            android:launchMode="singleTask" />
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.SplitStay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- Google Authentication Callback (splitstay://login) -->
         <activity
@@ -158,18 +160,21 @@
             android:label="Forgot Password"
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
+        <!-- Single-Activity Host for Household Navbar Tabs -->
+        <activity
+            android:name=".view.household.HouseholdHostActivity"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".view.household.HouseholdOverviewActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/title_activity_household_overview"
             android:theme="@style/Theme.SplitStay"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
