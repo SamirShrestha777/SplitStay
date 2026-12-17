@@ -83,6 +83,13 @@ object AppNavigator {
         householdId: String
     ): Intent = householdHostIntent(context, householdId, MainNavTab.OVERVIEW)
 
+    fun toHouseholdOverviewClearingStack(context: Context, householdId: String) {
+        val intent = householdOverviewIntent(context, householdId).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        context.startActivity(intent)
+    }
+
     fun toHouseholdOverview(
         context: Context,
         householdId: String,
