@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(restoreState.destination) {
                     when (val dest = restoreState.destination) {
                         is SessionRestoreDestination.HouseholdDetails -> {
-                            AppNavigator.toExpenseHistoryClearingStack(
+                            AppNavigator.toHouseholdOverviewClearingStack(
                                 context = this@MainActivity,
                                 householdId = dest.householdId
                             )
