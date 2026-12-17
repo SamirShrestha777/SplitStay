@@ -3,7 +3,6 @@ package com.softwarica.splitstay.viewmodel.budget
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.softwarica.splitstay.repository.BudgetError
 import com.softwarica.splitstay.repository.BudgetRepository
 import com.softwarica.splitstay.repository.BudgetRepositoryImpl
 import com.softwarica.splitstay.repository.HouseholdDetailsError
@@ -53,10 +52,10 @@ class BudgetViewModel(
         loadMonth(currentMonth, showLoading = true, force = true)
     }
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         val state = _uiState.value
         val showLoading = state.status is BudgetStatus.Error || state.status is BudgetStatus.Loading
-        loadMonth(state.selectedMonth, showLoading = showLoading)
+        loadMonth(state.selectedMonth, showLoading = showLoading, force = force)
     }
 
     private fun loadMonth(
@@ -103,7 +102,7 @@ class BudgetViewModel(
                     _uiState.update {
                         it.copy(
                             selectedMonth = month,
-                            status = BudgetStatus.Error(friendlyBudgetError(error)),
+                            status = BudgetStatus.Error(friendlyBudgetErrorMessage(error)),
                             isOwner = isOwner
                         )
                     }
@@ -135,17 +134,6 @@ class BudgetViewModel(
                 null
             }
         )
-    }
-
-    private fun friendlyBudgetError(error: Throwable): String = when (error) {
-        is BudgetError.Network ->
-            "Couldn't load the budget. Check your connection and try again."
-        is BudgetError.NotMember ->
-            "You don't have access to this household's budget."
-        is BudgetError.PermissionDenied ->
-            "Your session has expired or you don't have permission to view this budget."
-        else ->
-            "Something went wrong while loading the budget. Try again."
     }
 
     private fun friendlyHouseholdError(error: Throwable): String = when (error) {
