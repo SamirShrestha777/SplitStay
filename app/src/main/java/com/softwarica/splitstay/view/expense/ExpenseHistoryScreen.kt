@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,10 +49,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.softwarica.splitstay.repository.HouseholdDetailsRepository
+import com.softwarica.splitstay.repository.SupabaseClientProvider
 import com.softwarica.splitstay.view.household.CardBackground
 import com.softwarica.splitstay.view.household.ErrorRed
 import com.softwarica.splitstay.view.household.InputBorder
@@ -84,6 +88,8 @@ import com.softwarica.splitstay.view.household.SubtitleGray
 import com.softwarica.splitstay.view.household.TitleColor
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryRowUi
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryUiState
+import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
+import io.github.jan.supabase.auth.auth
 
 /** Second line under the amount, e.g. "You owe NPR 4,500", "You are owed NPR 2,430", "Settled". */
 data class ExpenseRowStatus(
@@ -93,11 +99,56 @@ data class ExpenseRowStatus(
     enum class Kind { OWE, OWED, SETTLED }
 }
 
-enum class ExpenseBottomTab(val label: String, val icon: ImageVector) {
-    OVERVIEW("Overview", Icons.Outlined.Home),
-    EXPENSES("Expenses", Icons.AutoMirrored.Outlined.ReceiptLong),
-    BUDGETS("Budgets", Icons.Outlined.AccountBalanceWallet),
-    REPAYMENTS("Repayments", Icons.Outlined.SwapHoriz)
+@Composable
+fun ExpenseHistoryRoute(
+    householdId: String,
+    viewModel: ExpenseHistoryViewModel = viewModel(
+        key = "expenses_$householdId",
+        factory = ExpenseHistoryViewModel.Factory(householdId)
+    ),
+    headerRefreshKey: Int = 0,
+    hasUnreadNotifications: Boolean = false,
+    onSettingsClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
+    onAddExpenseClick: (String) -> Unit = {},
+    onExpenseClick: (String, String) -> Unit = { _, _ -> },
+    onEditExpenseClick: (String, String) -> Unit = { _, _ -> },
+    onDeleteExpenseClick: (String, String) -> Unit = { _, _ -> }
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    val detailsRepo = remember { HouseholdDetailsRepository() }
+    var householdName by rememberSaveable(householdId) { mutableStateOf("") }
+    var userInitials by rememberSaveable(householdId) { mutableStateOf("") }
+
+    LaunchedEffect(householdId, headerRefreshKey) {
+        detailsRepo.getHouseholdDetails(householdId).onSuccess { details ->
+            householdName = details.name
+            val myId = detailsRepo.currentUserId()
+            val myName = details.members.firstOrNull { it.userId == myId }?.name
+            userInitials = initialsFor(myName).ifBlank { emailInitial() }
+        }
+    }
+
+    ExpenseHistoryScreen(
+        uiState = uiState,
+        householdName = householdName,
+        userInitials = userInitials,
+        hasUnreadNotifications = hasUnreadNotifications,
+        onSettingsClick = onSettingsClick,
+        onReloadClick = { viewModel.reload() },
+        onNotificationsClick = onNotificationsClick,
+        onProfileClick = onProfileClick,
+        onRetryClick = { viewModel.reload() },
+        onLoadMore = viewModel::loadMore,
+        onRetryLoadMoreClick = viewModel::retryLoadMore,
+        onAddExpenseClick = { onAddExpenseClick(householdId) },
+        onExpenseClick = { expenseId -> onExpenseClick(householdId, expenseId) },
+        onEditClick = { expenseId -> onEditExpenseClick(householdId, expenseId) },
+        onDeleteClick = { expenseId -> onDeleteExpenseClick(householdId, expenseId) },
+        onSnackbarShown = viewModel::onSnackbarMessageShown
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +159,7 @@ fun ExpenseHistoryScreen(
     userInitials: String = "",
     hasUnreadNotifications: Boolean = false,
     rowStatus: (ExpenseHistoryRowUi) -> ExpenseRowStatus? = { null },
+    listState: LazyListState = rememberLazyListState(),
     onReloadClick: () -> Unit = {},
     onRetryClick: () -> Unit = {},
     onLoadMore: () -> Unit = {},
@@ -119,12 +171,10 @@ fun ExpenseHistoryScreen(
     onNotificationsClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onBottomNavClick: (ExpenseBottomTab) -> Unit = {},
     onSnackbarShown: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val listState = rememberLazyListState()
-    var filter by remember { mutableIntStateOf(FILTER_ALL) }
+    var filter by rememberSaveable { mutableIntStateOf(FILTER_ALL) }
 
     val visibleExpenses = remember(uiState.expenses, filter, rowStatus) {
         when (filter) {
@@ -560,17 +610,26 @@ fun ExpenseHistoryScreen(
                     )
                 }
             }
-
-            ExpenseBottomBar(
-                selected = ExpenseBottomTab.EXPENSES,
-                onTabClick = { tab ->
-
-                    if (tab != ExpenseBottomTab.EXPENSES) onBottomNavClick(tab)
-                }
-            )
         }
     }
 }
+
+private fun initialsFor(name: String?): String {
+    val clean = name?.trim().orEmpty()
+    if (clean.isEmpty() || clean.equals("Unknown", ignoreCase = true)) return ""
+    return clean.split(Regex("\\s+"))
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+}
+
+private fun emailInitial(): String =
+    SupabaseClientProvider.client.auth.currentUserOrNull()
+        ?.email
+        ?.firstOrNull()
+        ?.uppercaseChar()
+        ?.toString()
+        .orEmpty()
 
 private const val FILTER_ALL = 0
 private const val FILTER_PAID = 1
@@ -792,65 +851,6 @@ private fun RowActionIcon(
             tint = tint,
             modifier = Modifier.size(18.dp)
         )
-    }
-}
-
-@Composable
-private fun ExpenseBottomBar(
-    selected: ExpenseBottomTab,
-    onTabClick: (ExpenseBottomTab) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.White)
-            .navigationBarsPadding()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(InputBorder)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 6.dp)
-        ) {
-            ExpenseBottomTab.entries.forEach { tab ->
-                val isSelected = tab == selected
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onTabClick(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(60.dp)
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (isSelected) Color(0xFFD9E7E0) else Color.Transparent),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = if (isSelected) TitleColor else SubtitleGray,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tab.label,
-                        color = if (isSelected) TitleColor else SubtitleGray,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
     }
 }
 
