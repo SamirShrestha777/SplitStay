@@ -17,13 +17,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +60,9 @@ fun BudgetFormRoute(
         state = state,
         onAmountChange = viewModel::onAmountChange,
         onSave = viewModel::save,
+        onDelete = viewModel::requestDelete,
+        onConfirmDelete = viewModel::confirmDelete,
+        onDismissDelete = viewModel::dismissDelete,
         onBack = onBack
     )
 }
@@ -65,6 +72,9 @@ fun BudgetFormScreen(
     state: BudgetFormUiState,
     onAmountChange: (String) -> Unit,
     onSave: () -> Unit,
+    onDelete: () -> Unit,
+    onConfirmDelete: () -> Unit,
+    onDismissDelete: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -120,7 +130,33 @@ fun BudgetFormScreen(
                 else Text(if (state.isEdit) "Save changes" else "Create budget")
             }
 
+            if (state.isEdit) {
+                OutlinedButton(
+                    onClick = onDelete,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) { Text("Delete budget") }
+            }
+
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (state.showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = onDismissDelete,
+            title = { Text("Delete this budget?") },
+            text = { Text("The ${state.monthLabel} budget will be removed. Your expenses are not affected.") },
+            confirmButton = {
+                TextButton(onClick = onConfirmDelete) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismissDelete) { Text("Cancel") } }
+        )
     }
 }
