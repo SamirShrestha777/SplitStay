@@ -107,10 +107,6 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- Notifications -->
-        <activity
-            android:name=".view.notification.NotificationsActivity"
-            android:exported="false" />
 
         <!-- View Repayments -->
         <activity
@@ -168,13 +164,18 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
-
         <activity
             android:name=".view.household.HouseholdOverviewActivity"
             android:exported="false"
             android:label="@string/title_activity_household_overview"
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".view.budget.BudgetFormActivity"
+            android:exported="false" />
+
+
     </application>
 
 </manifest>
