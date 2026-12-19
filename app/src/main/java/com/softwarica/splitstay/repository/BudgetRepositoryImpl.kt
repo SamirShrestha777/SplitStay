@@ -35,19 +35,15 @@ class BudgetRepositoryImpl(
         month: YearMonth
     ): Result<BudgetSummary> = withContext(Dispatchers.IO) {
         try {
-            if (householdId.isBlank()) {
-                return@withContext Result.failure(BudgetError.NotMember)
-            }
+            if (householdId.isBlank()) return@withContext Result.failure(BudgetError.NotMember)
             client.auth.currentUserOrNull()?.id
                 ?: return@withContext Result.failure(BudgetError.NotMember)
-
-            val firstDayOfMonth = month.atDay(1).toString()
 
             val result = client.postgrest.rpc(
                 function = "get_household_budget_summary",
                 parameters = buildJsonObject {
                     put("p_household_id", householdId)
-                    put("p_month", firstDayOfMonth)
+                    put("p_month", month.atDay(1).toString())
                 }
             )
 
@@ -57,15 +53,49 @@ class BudgetRepositoryImpl(
                 result.decodeSingleOrNull<BudgetSummaryRow>()
             } ?: return@withContext Result.failure(BudgetError.Unknown)
 
-            val parsedMonth = parseBudgetMonth(row.budgetMonth, fallback = month)
-
             Result.success(
                 BudgetSummary(
-                    month = parsedMonth,
+                    month = parseBudgetMonth(row.budgetMonth, fallback = month),
                     amountLimit = row.amountLimit,
                     spent = row.spent
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapError(e))
+        }
+    }
+
+    override suspend fun createBudget(householdId: String, month: YearMonth, amountLimit: Double) =
+        writeRpc("create_household_budget", householdId, month, amountLimit)
+
+    override suspend fun updateBudget(householdId: String, month: YearMonth, amountLimit: Double) =
+        writeRpc("update_household_budget", householdId, month, amountLimit)
+
+    override suspend fun deleteBudget(householdId: String, month: YearMonth) =
+        writeRpc("delete_household_budget", householdId, month, null)
+
+    private suspend fun writeRpc(
+        function: String,
+        householdId: String,
+        month: YearMonth,
+        amount: Double?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            if (householdId.isBlank()) return@withContext Result.failure(BudgetError.NotMember)
+            client.auth.currentUserOrNull()?.id
+                ?: return@withContext Result.failure(BudgetError.NotMember)
+
+            client.postgrest.rpc(
+                function = function,
+                parameters = buildJsonObject {
+                    put("p_household_id", householdId)
+                    put("p_month", month.atDay(1).toString())
+                    if (amount != null) put("p_amount", amount)
+                }
+            )
+            Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -79,49 +109,39 @@ class BudgetRepositoryImpl(
         return runCatching { YearMonth.parse(trimmed.take(7)) }.getOrDefault(fallback)
     }
 
-    private fun mapError(e: Exception): BudgetError {
-        return when {
-            e is HttpRequestException ||
+    private fun mapError(e: Exception): BudgetError = when {
+        e is HttpRequestException ||
                 e is HttpRequestTimeoutException ||
                 e is UnknownHostException ||
                 e.cause is UnknownHostException ||
                 e is IOException ||
                 e.cause is IOException -> BudgetError.Network
 
-            e is RestException -> {
-                val msg = buildString {
-                    append(e.message.orEmpty())
-                    append(' ')
-                    append(e.error)
-                    append(' ')
-                    append(e.description.orEmpty())
-                    if (e is PostgrestRestException) {
-                        append(' ')
-                        append(e.hint.orEmpty())
-                        append(' ')
-                        append(e.details?.toString().orEmpty())
-                    }
-                }.lowercase()
-
-                when {
-                    "not_member" in msg ||
-                        "not a member" in msg -> BudgetError.NotMember
-
-                    e.statusCode == 401 ||
-                        e.statusCode == 403 ||
-                        "401" in msg ||
-                        "403" in msg ||
-                        "jwt" in msg ||
-                        "permission" in msg ||
-                        "policy" in msg ||
-                        "denied" in msg ||
-                        "rls" in msg -> BudgetError.PermissionDenied
-
-                    else -> BudgetError.Unknown
+        e is RestException -> {
+            val msg = buildString {
+                append(e.message.orEmpty()).append(' ')
+                append(e.error).append(' ')
+                append(e.description.orEmpty())
+                if (e is PostgrestRestException) {
+                    append(' ').append(e.hint.orEmpty())
+                    append(' ').append(e.details?.toString().orEmpty())
                 }
-            }
+            }.lowercase()
 
-            else -> BudgetError.Unknown
+            when {
+                "not_owner" in msg -> BudgetError.NotOwner
+                "budget_exists" in msg -> BudgetError.AlreadyExists
+                "invalid_amount" in msg -> BudgetError.InvalidAmount
+                "budget_not_found" in msg -> BudgetError.NotFound
+                "not_member" in msg || "not a member" in msg -> BudgetError.NotMember
+                e.statusCode == 401 || e.statusCode == 403 ||
+                        "jwt expired" in msg ||
+                        "permission denied" in msg ||
+                        "row-level security" in msg -> BudgetError.PermissionDenied
+                else -> BudgetError.Unknown
+            }
         }
+
+        else -> BudgetError.Unknown
     }
 }

@@ -2,9 +2,6 @@ package com.softwarica.splitstay.model
 
 import java.time.YearMonth
 
-/**
- * Monthly household budget summary returned by `get_household_budget_summary`.
- */
 data class BudgetSummary(
     val month: YearMonth,
     val amountLimit: Double?,
