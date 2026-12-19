@@ -41,11 +41,12 @@ import java.time.YearMonth
 fun BudgetFormRoute(
     householdId: String,
     month: YearMonth,
+    initialAmount: Double?,
     onDone: () -> Unit,
     onBack: () -> Unit,
     viewModel: BudgetFormViewModel = viewModel(
         key = "budget_form_${householdId}_$month",
-        factory = BudgetFormViewModel.Factory(householdId, month, null)
+        factory = BudgetFormViewModel.Factory(householdId, month, initialAmount)
     )
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -80,7 +81,7 @@ fun BudgetFormScreen(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
-                text = "Create budget",
+                text = if (state.isEdit) "Edit budget" else "Create budget",
                 style = MaterialTheme.typography.titleLarge
             )
         }
@@ -116,7 +117,7 @@ fun BudgetFormScreen(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 if (state.isSaving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Text("Create budget")
+                else Text(if (state.isEdit) "Save changes" else "Create budget")
             }
 
             Spacer(Modifier.height(24.dp))
