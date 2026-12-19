@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -409,8 +408,9 @@ private fun HouseholdHostRoute(
                             onCreateBudget = { month ->
                                 AppNavigator.toBudgetForm(context, currentHouseholdId, month)
                             },
-                            // Create only for now: edit is disabled
-                            onEditBudget = { _, _ -> }
+                            onEditBudget = { month, amount ->
+                                AppNavigator.toBudgetForm(context, currentHouseholdId, month, amount)
+                            }
                         )
 
                         MainNavTab.REPAYMENTS -> RepaymentHistoryRoute(
