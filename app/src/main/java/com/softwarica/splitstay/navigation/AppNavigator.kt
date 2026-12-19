@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import com.softwarica.splitstay.MainActivity
+import com.softwarica.splitstay.view.budget.BudgetFormActivity
 import com.softwarica.splitstay.view.components.MainNavTab
 import com.softwarica.splitstay.view.expense.AddExpenseActivity
 import com.softwarica.splitstay.view.expense.DeleteExpenseActivity
@@ -18,6 +19,7 @@ import com.softwarica.splitstay.view.login.LoginUIActivity
 import com.softwarica.splitstay.view.login.WelcomeUIActivity
 import com.softwarica.splitstay.view.register.RegisterUIActivity
 import com.softwarica.splitstay.view.verifyemail.VerifyEmailActivity
+import java.time.YearMonth
 
 object AppNavigator {
 
@@ -224,6 +226,25 @@ object AppNavigator {
             }
         )
         finishIfNeeded(context, finishCurrent)
+    }
+
+
+
+    fun budgetFormIntent(
+        context: Context,
+        householdId: String,
+        month: YearMonth,
+        amount: Double? = null
+    ): Intent = BudgetFormActivity.intent(context, householdId, month, amount)
+
+
+    fun toBudgetForm(
+        context: Context,
+        householdId: String,
+        month: YearMonth,
+        amount: Double? = null
+    ) {
+        context.startActivity(budgetFormIntent(context, householdId, month, amount))
     }
 
     fun toForgotPassword(context: Context) {

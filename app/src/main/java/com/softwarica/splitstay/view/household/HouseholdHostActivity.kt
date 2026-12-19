@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,10 +34,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,11 +57,8 @@ import com.softwarica.splitstay.viewmodel.budget.BudgetViewModel
 import com.softwarica.splitstay.viewmodel.expense.ExpenseHistoryViewModel
 import com.softwarica.splitstay.viewmodel.household.HouseholdOverviewViewModel
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
+import androidx.compose.material3.Text
 
-/**
- * Single host Activity for the four main household bottom-navbar destinations:
- * Overview, Expenses, Budgets, and Repayments.
- */
 class HouseholdHostActivity : ComponentActivity() {
 
     private var householdIdState by mutableStateOf("")
@@ -401,7 +405,12 @@ private fun HouseholdHostRoute(
                             onNotificationsClick = { showNotifications = !showNotifications },
                             onSettingsClick = {
                                 AppNavigator.toHouseholdDetails(context, currentHouseholdId)
-                            }
+                            },
+                            onCreateBudget = { month ->
+                                AppNavigator.toBudgetForm(context, currentHouseholdId, month)
+                            },
+                            // Create only for now: edit is disabled
+                            onEditBudget = { _, _ -> }
                         )
 
                         MainNavTab.REPAYMENTS -> RepaymentHistoryRoute(
@@ -413,6 +422,34 @@ private fun HouseholdHostRoute(
                             }
                         )
                     }
+                }
+                if (selectedTab == MainNavTab.BUDGETS && currentHouseholdId.isNotBlank()) {
+                    androidx.compose.material3.ExtendedFloatingActionButton(
+                        onClick = {
+                            AppNavigator.toBudgetForm(
+                                context,
+                                currentHouseholdId,
+                                java.time.YearMonth.now()
+                            )
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 20.dp, bottom = 20.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        text = {
+                            Text(
+                                text = "Add Budget",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null
+                            )
+                        }
+                    )
                 }
             }
 
