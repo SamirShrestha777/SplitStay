@@ -27,9 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.softwarica.splitstay.view.components.SplitStayHeader
 
-/**
- * Placeholder destination for the Budgets bottom-bar tab until budget management is implemented.
- */
+
 @Composable
 fun BudgetPlaceholderScreen(
     modifier: Modifier = Modifier,

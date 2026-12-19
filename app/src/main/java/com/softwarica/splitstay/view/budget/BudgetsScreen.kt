@@ -31,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +69,8 @@ fun BudgetsRoute(
     onNotificationsClick: () -> Unit = {},
     onSettingsClick: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null,
-    onCreateBudget: () -> Unit = {}
+    onCreateBudget: (YearMonth) -> Unit = {},
+    onEditBudget: (YearMonth, Double) -> Unit = { _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
@@ -80,7 +82,8 @@ fun BudgetsRoute(
         onPreviousMonth = viewModel::previousMonth,
         onNextMonth = viewModel::nextMonth,
         onRetryClick = viewModel::retry,
-        onCreateBudget = onCreateBudget,
+        onCreateBudget = { onCreateBudget(uiState.selectedMonth) },
+        onEditBudget = { amount -> onEditBudget(uiState.selectedMonth, amount) },
         onNotificationsClick = onNotificationsClick,
         onSettingsClick = onSettingsClick,
         onProfileClick = onProfileClick
@@ -97,6 +100,7 @@ fun BudgetsScreen(
     onNextMonth: () -> Unit = {},
     onRetryClick: () -> Unit = {},
     onCreateBudget: () -> Unit = {},
+    onEditBudget: (Double) -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onSettingsClick: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null,
@@ -187,6 +191,23 @@ fun BudgetsScreen(
                             .padding(horizontal = 20.dp)
                     ) {
                         BudgetContentCard(summary = status.summary)
+
+                        if (uiState.isOwner) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            OutlinedButton(
+                                onClick = { onEditBudget(status.summary.amountLimit ?: 0.0) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(
+                                    text = "Edit budget",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(24.dp))
                     }
                 }

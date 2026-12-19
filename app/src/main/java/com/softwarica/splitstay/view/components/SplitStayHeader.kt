@@ -28,9 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/**
- * Shared top header used across all four main household tabs inside HouseholdHostActivity.
- */
 @Composable
 fun SplitStayHeader(
     householdName: String,
