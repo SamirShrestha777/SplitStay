@@ -228,15 +228,16 @@ object AppNavigator {
         finishIfNeeded(context, finishCurrent)
     }
 
-
-
     fun budgetFormIntent(
         context: Context,
         householdId: String,
         month: YearMonth,
         amount: Double? = null
-    ): Intent = BudgetFormActivity.intent(context, householdId, month, amount)
-
+    ): Intent = Intent(context, BudgetFormActivity::class.java).apply {
+        putExtra(BudgetFormActivity.EXTRA_HOUSEHOLD_ID, householdId)
+        putExtra(BudgetFormActivity.EXTRA_MONTH, month.toString())
+        amount?.let { putExtra(BudgetFormActivity.EXTRA_INITIAL_AMOUNT, it) }
+    }
 
     fun toBudgetForm(
         context: Context,
