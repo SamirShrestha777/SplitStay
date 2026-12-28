@@ -9,7 +9,9 @@ data class RepaymentItem(
     val initials: String,
     val description: String,
     val amount: Double,
-    val awaitingApproval: Boolean = false
+    val awaitingApproval: Boolean = false,
+    val isRejected: Boolean = false,
+    val rejectionReason: String? = null
 )
 
 data class PendingRepaymentRetry(
@@ -40,7 +42,8 @@ data class RepaymentUiState(
     val youOwe: List<RepaymentItem> = emptyList(),
     val youAreOwed: List<RepaymentItem> = emptyList(),
     val notifications: List<AppNotification> = emptyList(),
-    val showNotifications: Boolean = false
+    val showNotifications: Boolean = false,
+    val rejectDialog: RejectDialogState? = null
 )
 
 fun friendlyRepaymentError(error: Throwable?): String = when (error) {
@@ -62,6 +65,10 @@ fun friendlyRepaymentError(error: Throwable?): String = when (error) {
         "This repayment was updated elsewhere. Reload the latest details before saving."
     is RepaymentError.NotSender ->
         "Only the member who owes this repayment can edit it."
+    is RepaymentError.NotRecipient ->
+        "Only the member receiving this repayment can reject it."
+    is RepaymentError.InvalidReason ->
+        "Enter a reason of up to $MAX_REJECTION_REASON_LENGTH characters."
     is RepaymentError.InvalidTitle ->
         "Title must be between 1 and 100 characters."
     else ->
