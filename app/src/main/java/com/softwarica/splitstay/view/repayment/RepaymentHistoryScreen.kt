@@ -52,6 +52,7 @@ import com.softwarica.splitstay.ui.theme.SplitStaySlateFg
 import com.softwarica.splitstay.ui.theme.SplitStayTeal
 import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
+import com.softwarica.splitstay.viewmodel.repayment.canEditRepayment
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentItem
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentTab
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentUiState
@@ -98,8 +99,22 @@ fun RepaymentHistoryRoute(
         onHouseholdSettingsClick = onHouseholdSettingsClick,
         onProfileClick = onProfileClick,
         onTabSelected = viewModel::onTabSelected,
-        onHistoryRefresh = viewModel::loadHistory
+        onHistoryRefresh = viewModel::loadHistory,
+        onRecordClick = viewModel::onRecordClick
     )
+
+    state.recordForm?.let { form ->
+        RecordRepaymentDialog(
+            state = form,
+            isSubmitting = state.isSubmitting,
+            onRecipientChange = viewModel::onRecipientChange,
+            onAmountChange = viewModel::onRecordAmountChange,
+            onTitleChange = viewModel::onRecordTitleChange,
+            onRetryLoad = viewModel::loadRecipients,
+            onConfirm = viewModel::onRecordSubmit,
+            onDismiss = viewModel::onRecordDismiss
+        )
+    }
 
     state.rejectDialog?.let { dialog ->
         RejectRepaymentDialog(
@@ -131,7 +146,8 @@ fun RepaymentHistoryScreen(
     onHouseholdSettingsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
     onTabSelected: (RepaymentTab) -> Unit = {},
-    onHistoryRefresh: () -> Unit = {}
+    onHistoryRefresh: () -> Unit = {},
+    onRecordClick: () -> Unit = {}
 ) {
     val hasData = state.youOwe.isNotEmpty() ||
         state.youAreOwed.isNotEmpty()
@@ -157,6 +173,20 @@ fun RepaymentHistoryScreen(
             selected = state.selectedTab,
             onSelected = onTabSelected
         )
+
+        if (state.selectedTab == RepaymentTab.OPEN) {
+            Button(
+                onClick = onRecordClick,
+                enabled = state.busyItemId == null && !state.isSubmitting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .defaultMinSize(minHeight = 48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(text = "Record repayment", style = MaterialTheme.typography.labelLarge)
+            }
+        }
 
         state.pendingRetry?.let { pending ->
             Column(
@@ -278,7 +308,7 @@ fun RepaymentHistoryScreen(
                                     } else {
                                         "Mark paid"
                                     },
-                                    secondaryLabel = if (item.awaitingApproval) null else "Edit",
+                                    secondaryLabel = if (canEditRepayment(item)) "Edit" else null,
                                     isSecondaryDestructive = false,
                                     isBusy = state.busyItemId == item.id,
                                     enabled = state.busyItemId == null &&
