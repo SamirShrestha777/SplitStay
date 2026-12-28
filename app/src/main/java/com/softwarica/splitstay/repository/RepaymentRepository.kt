@@ -42,6 +42,10 @@ interface RepaymentRepository {
     suspend fun remind(householdId: String, repaymentId: String): Result<Unit>
     suspend fun approvePayment(repaymentId: String): Result<Unit>
     suspend fun declinePayment(repaymentId: String): Result<Unit>
+
+    // Default body keeps existing test fakes for other stories unchanged.
+    suspend fun rejectRepayment(repaymentId: String, reason: String): Result<Unit> =
+        Result.failure(RepaymentError.Unknown)
     suspend fun getNotifications(): Result<List<AppNotification>>
     suspend fun markNotificationsRead(): Result<Unit>
 }
