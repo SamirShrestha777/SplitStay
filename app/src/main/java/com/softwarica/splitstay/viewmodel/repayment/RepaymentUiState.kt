@@ -55,9 +55,15 @@ fun friendlyRepaymentError(error: Throwable?): String = when (error) {
     is RepaymentError.InvalidRecipient ->
         "Please choose a valid household member to pay."
     is RepaymentError.AlreadyProcessed ->
-        "This repayment has already been updated."
+        "This repayment has already been updated and can no longer be edited."
     is RepaymentError.DuplicateRequest ->
         "This repayment request was already processed."
+    is RepaymentError.StaleEdit ->
+        "This repayment was updated elsewhere. Reload the latest details before saving."
+    is RepaymentError.NotSender ->
+        "Only the member who owes this repayment can edit it."
+    is RepaymentError.InvalidTitle ->
+        "Title must be between 1 and 100 characters."
     else ->
         "Something went wrong. Please try again."
 }
