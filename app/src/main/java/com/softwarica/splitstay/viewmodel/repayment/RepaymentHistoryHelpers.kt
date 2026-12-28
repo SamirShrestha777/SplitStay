@@ -13,6 +13,10 @@ private val historyZone: ZoneId = ZoneId.of("Asia/Kathmandu")
 private val historyDateFormat: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
+/** US-042: only a pending row (not awaiting approval, not rejected) offers Edit. */
+internal fun canEditRepayment(item: RepaymentItem): Boolean =
+    !item.awaitingApproval && !item.isRejected
+
 /** Keeps only records of this household that [userId] sent or received. */
 internal fun toHistoryItems(
     repayments: List<Repayment>,
