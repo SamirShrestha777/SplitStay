@@ -74,6 +74,28 @@ class RepaymentRepositoryImpl(
             .decodeList<Repayment>()
     }
 
+    override suspend fun getRepaymentHistory(
+        householdId: String
+    ): Result<List<Repayment>> {
+        val me = currentUserId ?: return Result.failure(RepaymentError.NotMember)
+        if (householdId.isBlank()) return Result.failure(RepaymentError.NotMember)
+
+        return safeCall {
+            client.postgrest.from("repayments")
+                .select {
+                    filter {
+                        eq("household_id", householdId)
+                        or {
+                            eq("from_user_id", me)
+                            eq("to_user_id", me)
+                        }
+                    }
+                    order("created_at", Order.DESCENDING)
+                }
+                .decodeList<Repayment>()
+        }
+    }
+
     override suspend fun getRepaymentForEdit(
         householdId: String,
         repaymentId: String
