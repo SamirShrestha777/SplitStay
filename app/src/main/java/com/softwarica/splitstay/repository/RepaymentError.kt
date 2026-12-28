@@ -27,6 +27,15 @@ sealed class RepaymentError : Exception() {
     /** A submission with this request ID was already processed or conflicted. */
     data object DuplicateRequest : RepaymentError()
 
+    /** Another update landed on the server after this repayment was loaded. */
+    data object StaleEdit : RepaymentError()
+
+    /** Only the sender of the repayment may edit it. */
+    data object NotSender : RepaymentError()
+
+    /** The repayment title is empty or exceeds the allowed character limit. */
+    data object InvalidTitle : RepaymentError()
+
     /** Any other unexpected error. */
     data object Unknown : RepaymentError()
 }
