@@ -3,12 +3,13 @@ package com.softwarica.splitstay.repository
 import com.softwarica.splitstay.model.AppNotification
 import com.softwarica.splitstay.model.Repayment
 import com.softwarica.splitstay.model.RepaymentStatus
+import com.softwarica.splitstay.model.mapRepaymentError
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -27,9 +28,9 @@ class RepaymentRepositoryImpl(
     override val currentUserId: String?
         get() = client.auth.currentUserOrNull()?.id
 
-    override suspend fun getCurrentUserName(): Result<String> = runCatching {
+    override suspend fun getCurrentUserName(): Result<String> = safeCall {
         val user = client.auth.currentUserOrNull()
-            ?: return@runCatching ""
+            ?: return@safeCall ""
 
         val fromProfile = client.postgrest.from("profiles")
             .select(columns = Columns.list("name")) {
@@ -46,7 +47,7 @@ class RepaymentRepositoryImpl(
 
     override suspend fun getHouseholdName(
         householdId: String
-    ): Result<String> = runCatching {
+    ): Result<String> = safeCall {
         client.postgrest.from("household")
             .select(columns = Columns.list("name")) {
                 filter {
@@ -60,7 +61,7 @@ class RepaymentRepositoryImpl(
 
     override suspend fun getPendingRepayments(
         householdId: String
-    ): Result<List<Repayment>> = runCatching {
+    ): Result<List<Repayment>> = safeCall {
         client.postgrest.from("repayments")
             .select {
                 filter {
@@ -78,6 +79,35 @@ class RepaymentRepositoryImpl(
             .decodeList<Repayment>()
     }
 
+    override suspend fun submitRepayment(
+        householdId: String,
+        toUserId: String,
+        amount: Double,
+        title: String,
+        requestId: String
+    ): Result<Repayment> {
+        val me = currentUserId ?: return Result.failure(RepaymentError.NotMember)
+        if (householdId.isBlank()) return Result.failure(RepaymentError.NotMember)
+        if (toUserId.isBlank() || toUserId == me) return Result.failure(RepaymentError.InvalidRecipient)
+        if (amount <= 0.0 || amount.isNaN() || amount.isInfinite()) {
+            return Result.failure(RepaymentError.InvalidAmount)
+        }
+        if (requestId.isBlank()) return Result.failure(RepaymentError.Unknown)
+
+        return safeCall {
+            client.postgrest.rpc(
+                "create_repayment",
+                buildJsonObject {
+                    put("p_household_id", householdId)
+                    put("p_to_user_id", toUserId)
+                    put("p_amount", amount)
+                    put("p_title", title.trim().ifEmpty { "Repayment" })
+                    put("p_request_id", requestId)
+                }
+            ).decodeSingle<Repayment>()
+        }
+    }
+
     // Notifications now live in NotificationRepository; these just delegate.
     override suspend fun getNotifications(): Result<List<AppNotification>> =
         notificationRepository.getNotifications()
@@ -87,7 +117,8 @@ class RepaymentRepositoryImpl(
 
     override suspend fun markPaid(
         householdId: String,
-        repaymentId: String
+        repaymentId: String,
+        requestId: String
     ): Result<Unit> = rpcById("request_repayment_approval", repaymentId)
 
     override suspend fun remind(
@@ -106,7 +137,7 @@ class RepaymentRepositoryImpl(
     private suspend fun rpcById(
         function: String,
         repaymentId: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = safeCall {
         client.postgrest.rpc(
             function,
             buildJsonObject {
@@ -115,5 +146,15 @@ class RepaymentRepositoryImpl(
         )
 
         Unit
+    }
+
+    private suspend inline fun <T> safeCall(block: () -> T): Result<T> {
+        return try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(mapRepaymentError(e))
+        }
     }
 }
