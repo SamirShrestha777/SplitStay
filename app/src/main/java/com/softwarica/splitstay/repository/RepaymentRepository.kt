@@ -11,6 +11,20 @@ interface RepaymentRepository {
     suspend fun getHouseholdName(householdId: String): Result<String>
     suspend fun getPendingRepayments(householdId: String): Result<List<Repayment>>
 
+    suspend fun getRepaymentForEdit(
+        householdId: String,
+        repaymentId: String
+    ): Result<Repayment>
+
+    suspend fun editPendingRepayment(
+        householdId: String,
+        repaymentId: String,
+        title: String,
+        amount: Double,
+        expectedVersion: Int,
+        requestId: String = UUID.randomUUID().toString()
+    ): Result<Repayment>
+
     suspend fun submitRepayment(
         householdId: String,
         toUserId: String,
