@@ -27,6 +27,8 @@ class RepaymentHistoryViewModel(
 
     val uiState: StateFlow<RepaymentUiState> = _uiState.asStateFlow()
 
+    private val rejectCoordinator = RejectRepaymentCoordinator(repository)
+
     init {
         load()
     }
@@ -35,7 +37,44 @@ class RepaymentHistoryViewModel(
         load()
     }
 
+    fun onTabSelected(tab: RepaymentTab) {
+        if (_uiState.value.selectedTab == tab) return
+        _uiState.update { it.copy(selectedTab = tab) }
+        if (tab == RepaymentTab.HISTORY) loadHistory()
+    }
+
+    fun loadHistory() {
+        if (_uiState.value.isHistoryLoading) return
+        _uiState.update {
+            it.copy(isHistoryLoading = true, historyErrorMessage = null)
+        }
+
+        viewModelScope.launch {
+            repository.getRepaymentHistory(householdId)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            isHistoryLoading = false,
+                            history = toHistoryItems(list, householdId, repository.currentUserId)
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isHistoryLoading = false,
+                            // Never keep showing records after access is lost.
+                            history = if (error is RepaymentError.NotMember) emptyList() else it.history,
+                            historyErrorMessage = historyErrorMessage(error)
+                        )
+                    }
+                }
+        }
+    }
+
     fun load() {
+        if (_uiState.value.selectedTab == RepaymentTab.HISTORY) loadHistory()
+
         _uiState.update {
             it.copy(isLoading = true, errorMessage = null)
         }
@@ -104,7 +143,7 @@ class RepaymentHistoryViewModel(
     }
 
     fun onMarkPaid(item: RepaymentItem) {
-        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting || item.awaitingApproval) {
+        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting || item.awaitingApproval || item.isRejected) {
             return
         }
 
@@ -262,6 +301,7 @@ class RepaymentHistoryViewModel(
     }
 
     fun onRemind(item: RepaymentItem) {
+        if (item.isRejected) return
         if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
 
         _uiState.update {
@@ -291,6 +331,7 @@ class RepaymentHistoryViewModel(
     }
 
     fun onApprove(item: RepaymentItem) {
+        if (item.isRejected) return
         if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
 
         _uiState.update {
@@ -319,33 +360,72 @@ class RepaymentHistoryViewModel(
         }
     }
 
-    fun onDecline(item: RepaymentItem) {
-        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
+    fun onRejectClick(item: RepaymentItem) {
+        val current = _uiState.value
+        if (current.busyItemId != null || current.isSubmitting) return
+        // Only incoming requests that are waiting for a decision.
+        if (!item.awaitingApproval || current.youAreOwed.none { it.id == item.id }) return
+
+        _uiState.update { it.copy(rejectDialog = RejectDialogState(item)) }
+    }
+
+    fun onRejectReasonChange(reason: String) {
+        _uiState.update { state ->
+            val dialog = state.rejectDialog
+            if (dialog == null || dialog.isSubmitting) {
+                state
+            } else {
+                state.copy(
+                    rejectDialog = dialog.copy(
+                        reason = reason,
+                        reasonError = null,
+                        submitError = null
+                    )
+                )
+            }
+        }
+    }
+
+    fun onRejectDismiss() {
+        _uiState.update {
+            if (it.rejectDialog?.isSubmitting == true) it else it.copy(rejectDialog = null)
+        }
+    }
+
+    fun onRejectConfirm() {
+        val dialog = _uiState.value.rejectDialog ?: return
+        val next = rejectCoordinator.prepare(dialog) ?: return
 
         _uiState.update {
-            it.copy(busyItemId = item.id)
+            it.copy(
+                rejectDialog = next,
+                busyItemId = if (next.isSubmitting) next.item.id else it.busyItemId
+            )
         }
+        if (!next.isSubmitting) return
 
         viewModelScope.launch {
-            repository.declinePayment(item.id)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            busyItemId = null,
-                            snackbarMessage = "Payment declined."
+            when (val outcome = rejectCoordinator.submit(next)) {
+                RejectOutcome.Success -> finishReject("Repayment rejected.")
+                is RejectOutcome.Close -> finishReject(outcome.message)
+                is RejectOutcome.Retry -> _uiState.update {
+                    it.copy(
+                        busyItemId = null,
+                        rejectDialog = next.copy(
+                            isSubmitting = false,
+                            submitError = outcome.message
                         )
-                    }
-                    load()
+                    )
                 }
-                .onFailure { error ->
-                    _uiState.update {
-                        it.copy(
-                            busyItemId = null,
-                            snackbarMessage = friendlyRepaymentError(error)
-                        )
-                    }
-                }
+            }
         }
+    }
+
+    private fun finishReject(message: String) {
+        _uiState.update {
+            it.copy(busyItemId = null, rejectDialog = null, snackbarMessage = message)
+        }
+        load()
     }
 
     fun onNotificationsClick() {
@@ -415,9 +495,15 @@ class RepaymentHistoryViewModel(
         id = id,
         name = toName,
         initials = initialsOf(toName),
-        description = "Your share of $title",
+        description = if (status == RepaymentStatus.REJECTED) {
+            "$title: rejected by $toName. Reason: ${rejectionReason.orEmpty()}"
+        } else {
+            "Your share of $title"
+        },
         amount = amount,
-        awaitingApproval = status == RepaymentStatus.AWAITING_APPROVAL
+        awaitingApproval = status == RepaymentStatus.AWAITING_APPROVAL,
+        isRejected = status == RepaymentStatus.REJECTED,
+        rejectionReason = rejectionReason
     )
 
     private fun Repayment.toOwedItem(): RepaymentItem {
@@ -427,13 +513,16 @@ class RepaymentHistoryViewModel(
             id = id,
             name = fromName,
             initials = initialsOf(fromName),
-            description = if (awaiting) {
-                "Says they paid for $title"
-            } else {
-                "Their share of $title"
+            description = when {
+                status == RepaymentStatus.REJECTED ->
+                    "$title: you rejected this. Reason: ${rejectionReason.orEmpty()}"
+                awaiting -> "Says they paid for $title"
+                else -> "Their share of $title"
             },
             amount = amount,
-            awaitingApproval = awaiting
+            awaitingApproval = awaiting,
+            isRejected = status == RepaymentStatus.REJECTED,
+            rejectionReason = rejectionReason
         )
     }
 

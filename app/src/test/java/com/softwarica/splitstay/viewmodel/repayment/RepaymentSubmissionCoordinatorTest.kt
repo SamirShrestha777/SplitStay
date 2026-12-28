@@ -71,6 +71,20 @@ class RepaymentSubmissionCoordinatorTest {
             return Result.success(created)
         }
 
+        override suspend fun getRepaymentForEdit(
+            householdId: String,
+            repaymentId: String
+        ): Result<Repayment> = Result.failure(RepaymentError.Unknown)
+
+        override suspend fun editPendingRepayment(
+            householdId: String,
+            repaymentId: String,
+            title: String,
+            amount: Double,
+            expectedVersion: Int,
+            requestId: String
+        ): Result<Repayment> = Result.failure(RepaymentError.Unknown)
+
         override suspend fun markPaid(
             householdId: String,
             repaymentId: String,
