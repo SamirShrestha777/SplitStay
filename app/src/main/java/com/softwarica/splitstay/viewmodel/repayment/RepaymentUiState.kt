@@ -51,6 +51,7 @@ data class RepaymentUiState(
     val busyItemId: String? = null,
     val pendingRetry: PendingRepaymentRetry? = null,
     val pendingCreate: PendingCreateRepayment? = null,
+    val recordForm: RecordRepaymentState? = null,
     val householdName: String = "",
     val userInitials: String = "",
     val hasUnreadNotifications: Boolean = false,
