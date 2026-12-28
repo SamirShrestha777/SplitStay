@@ -53,7 +53,11 @@ class EditRepaymentCoordinator(
                         isLoading = false,
                         isReloading = false,
                         isPermanentError = permanent,
-                        loadError = message
+                        loadError = if (error is RepaymentError.Network) {
+                            LOAD_NETWORK_ERROR
+                        } else {
+                            message
+                        }
                     )
                 } else if (permanent) {
                     current.copy(
@@ -165,6 +169,9 @@ class EditRepaymentCoordinator(
     }
 
     companion object {
+        const val LOAD_NETWORK_ERROR =
+            "Couldn't load this repayment. Check your connection and try again."
+
         private val MAX_AMOUNT = BigDecimal("1000000.00")
 
         fun isPermanentEditError(error: Throwable): Boolean = when (error) {

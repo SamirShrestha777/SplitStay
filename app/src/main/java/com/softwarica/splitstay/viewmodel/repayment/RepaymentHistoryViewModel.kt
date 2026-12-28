@@ -29,6 +29,8 @@ class RepaymentHistoryViewModel(
 
     private val rejectCoordinator = RejectRepaymentCoordinator(repository)
 
+    private val confirmCoordinator = ConfirmRepaymentCoordinator(repository)
+
     init {
         load()
     }
@@ -208,6 +210,70 @@ class RepaymentHistoryViewModel(
         }
     }
 
+    fun onRecordClick() {
+        val current = _uiState.value
+        if (current.recordForm != null || current.isSubmitting || current.busyItemId != null) return
+        _uiState.update { it.copy(recordForm = RecordRepaymentState()) }
+        loadRecipients()
+    }
+
+    fun loadRecipients() {
+        updateRecordForm { it.copy(isLoadingMembers = true, loadError = null) }
+        viewModelScope.launch {
+            repository.getRepaymentRecipients(householdId)
+                .onSuccess { members ->
+                    updateRecordForm { it.copy(isLoadingMembers = false, recipients = members) }
+                }
+                .onFailure { error ->
+                    updateRecordForm {
+                        it.copy(
+                            isLoadingMembers = false,
+                            loadError = if (error is RepaymentError.NotMember) {
+                                friendlyRepaymentError(error)
+                            } else {
+                                "Couldn't load household members. Please try again."
+                            }
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onRecipientChange(userId: String) =
+        editRecordForm { it.copy(toUserId = userId, recipientError = null) }
+
+    fun onRecordAmountChange(text: String) =
+        editRecordForm { it.copy(amountText = text, amountError = null) }
+
+    fun onRecordTitleChange(text: String) =
+        editRecordForm { it.copy(title = text, titleError = null) }
+
+    fun onRecordDismiss() {
+        if (_uiState.value.isSubmitting) return
+        _uiState.update { it.copy(recordForm = null) }
+    }
+
+    fun onRecordSubmit() {
+        val current = _uiState.value
+        val form = current.recordForm ?: return
+        if (current.isSubmitting || current.busyItemId != null) return
+
+        val (checked, amount) = validateRecordRepayment(form)
+        _uiState.update { it.copy(recordForm = checked) }
+        if (amount == null) return
+
+        submitNewRepayment(checked.toUserId.orEmpty(), amount, checked.title.trim())
+    }
+
+    private fun editRecordForm(change: (RecordRepaymentState) -> RecordRepaymentState) {
+        if (_uiState.value.isSubmitting) return
+        updateRecordForm { change(it).copy(submitError = null) }
+    }
+
+    private fun updateRecordForm(change: (RecordRepaymentState) -> RecordRepaymentState) {
+        _uiState.update { state -> state.copy(recordForm = state.recordForm?.let(change)) }
+    }
+
     fun submitNewRepayment(
         toUserId: String,
         amount: Double,
@@ -269,6 +335,7 @@ class RepaymentHistoryViewModel(
                         it.copy(
                             isSubmitting = false,
                             pendingCreate = null,
+                            recordForm = null,
                             snackbarMessage = "Repayment recorded."
                         )
                     }
@@ -276,6 +343,8 @@ class RepaymentHistoryViewModel(
                 }
                 .onFailure { error ->
                     val friendly = friendlyRepaymentError(error)
+                    // Keep what was typed so it can be corrected or retried.
+                    updateRecordForm { it.copy(submitError = friendly) }
                     _uiState.update { state ->
                         if (error is RepaymentError.Network) {
                             state.copy(
@@ -331,32 +400,27 @@ class RepaymentHistoryViewModel(
     }
 
     fun onApprove(item: RepaymentItem) {
-        if (item.isRejected) return
-        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
+        if (!confirmCoordinator.canConfirm(item, _uiState.value)) return
 
         _uiState.update {
             it.copy(busyItemId = item.id)
         }
 
         viewModelScope.launch {
-            repository.approvePayment(item.id)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            busyItemId = null,
-                            snackbarMessage = "Payment approved."
-                        )
-                    }
-                    load()
+            when (val outcome = confirmCoordinator.submit(item)) {
+                ConfirmOutcome.Success -> _uiState.update {
+                    it.copy(
+                        busyItemId = null,
+                        // Drop it at once so it cannot be confirmed again while reloading.
+                        youAreOwed = it.youAreOwed.filterNot { owed -> owed.id == item.id },
+                        snackbarMessage = "Payment confirmed."
+                    )
                 }
-                .onFailure { error ->
-                    _uiState.update {
-                        it.copy(
-                            busyItemId = null,
-                            snackbarMessage = friendlyRepaymentError(error)
-                        )
-                    }
+                is ConfirmOutcome.Failure -> _uiState.update {
+                    it.copy(busyItemId = null, snackbarMessage = outcome.message)
                 }
+            }
+            load()
         }
     }
 

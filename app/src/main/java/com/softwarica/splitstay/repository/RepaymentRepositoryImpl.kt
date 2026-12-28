@@ -1,5 +1,6 @@
 package com.softwarica.splitstay.repository
 
+import com.softwarica.splitstay.model.HouseholdMember
 import com.softwarica.splitstay.model.OUTSTANDING_REPAYMENT_STATUSES
 import com.softwarica.splitstay.model.AppNotification
 import com.softwarica.splitstay.model.Repayment
@@ -170,6 +171,21 @@ class RepaymentRepositoryImpl(
                 }
             ).decodeSingle<Repayment>()
         }
+    }
+
+    override suspend fun getRepaymentRecipients(
+        householdId: String
+    ): Result<List<HouseholdMember>> {
+        val me = currentUserId ?: return Result.failure(RepaymentError.NotMember)
+        if (householdId.isBlank()) return Result.failure(RepaymentError.NotMember)
+
+        val details = HouseholdDetailsRepository().getHouseholdDetails(householdId)
+            .getOrElse { return Result.failure(RepaymentError.Unknown) }
+
+        if (details.members.none { it.userId == me }) {
+            return Result.failure(RepaymentError.NotMember)
+        }
+        return Result.success(details.members.filter { it.userId != me })
     }
 
     override suspend fun submitRepayment(

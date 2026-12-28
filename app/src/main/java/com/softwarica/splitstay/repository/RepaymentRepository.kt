@@ -1,5 +1,6 @@
 package com.softwarica.splitstay.repository
 
+import com.softwarica.splitstay.model.HouseholdMember
 import com.softwarica.splitstay.model.AppNotification
 import com.softwarica.splitstay.model.Repayment
 import java.util.UUID
@@ -29,6 +30,11 @@ interface RepaymentRepository {
         expectedVersion: Int,
         requestId: String = UUID.randomUUID().toString()
     ): Result<Repayment>
+
+    /** Other members of the household; the signed-in user is never included. */
+    // Default body keeps existing test fakes for other stories unchanged.
+    suspend fun getRepaymentRecipients(householdId: String): Result<List<HouseholdMember>> =
+        Result.failure(RepaymentError.Unknown)
 
     suspend fun submitRepayment(
         householdId: String,

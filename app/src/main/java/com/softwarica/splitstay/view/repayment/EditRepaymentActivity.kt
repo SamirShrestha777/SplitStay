@@ -34,6 +34,13 @@ class EditRepaymentActivity : ComponentActivity() {
                     }
                 }
 
+                // The list is out of date after a conflict or lock, so refresh it on exit too.
+                LaunchedEffect(state.isStaleConflict, state.isPermanentError) {
+                    if (state.isStaleConflict || state.isPermanentError) {
+                        setResult(Activity.RESULT_OK)
+                    }
+                }
+
                 EditRepaymentScreen(
                     state = state,
                     onBackClick = { finish() },
