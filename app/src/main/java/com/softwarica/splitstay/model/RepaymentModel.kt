@@ -10,7 +10,14 @@ import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.net.UnknownHostException
 
-enum class RepaymentStatus { PENDING, AWAITING_APPROVAL, PAID }
+enum class RepaymentStatus { PENDING, AWAITING_APPROVAL, PAID, REJECTED }
+
+/** Statuses still counted as owed. A rejection must not change either balance. */
+val OUTSTANDING_REPAYMENT_STATUSES = listOf(
+    RepaymentStatus.PENDING,
+    RepaymentStatus.AWAITING_APPROVAL,
+    RepaymentStatus.REJECTED
+)
 
 @Serializable
 data class Repayment(
@@ -29,7 +36,8 @@ data class Repayment(
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("paid_at") val paidAt: Long? = null,
-    @SerialName("last_reminded_at") val lastRemindedAt: Long? = null
+    @SerialName("last_reminded_at") val lastRemindedAt: Long? = null,
+    @SerialName("rejection_reason") val rejectionReason: String? = null
 )
 
 fun mapRepaymentError(e: Exception): RepaymentError {
@@ -60,6 +68,10 @@ fun mapRepaymentError(e: Exception): RepaymentError {
 
             when {
                 "stale_edit" in msg -> RepaymentError.StaleEdit
+
+                "not_recipient" in msg -> RepaymentError.NotRecipient
+
+                "invalid_reason" in msg -> RepaymentError.InvalidReason
 
                 "not_sender" in msg -> RepaymentError.NotSender
 
