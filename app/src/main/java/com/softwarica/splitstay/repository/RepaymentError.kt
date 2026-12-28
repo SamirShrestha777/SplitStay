@@ -36,6 +36,12 @@ sealed class RepaymentError : Exception() {
     /** The repayment title is empty or exceeds the allowed character limit. */
     data object InvalidTitle : RepaymentError()
 
+    /** Only the recipient of the repayment may reject it. */
+    data object NotRecipient : RepaymentError()
+
+    /** The rejection reason is empty or too long. */
+    data object InvalidReason : RepaymentError()
+
     /** Any other unexpected error. */
     data object Unknown : RepaymentError()
 }
