@@ -65,7 +65,8 @@ fun RepaymentHistoryRoute(
     ),
     onNotificationsClick: () -> Unit = {},
     onHouseholdSettingsClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {}
+    onProfileClick: () -> Unit = {},
+    onEditRepaymentClick: (RepaymentItem) -> Unit = {}
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
@@ -88,6 +89,7 @@ fun RepaymentHistoryRoute(
         onRetryPendingClick = viewModel::onRetryPendingAction,
         onDismissPendingRetryClick = viewModel::onDismissPendingRetry,
         onMarkPaidClick = viewModel::onMarkPaid,
+        onEditClick = onEditRepaymentClick,
         onRemindClick = viewModel::onRemind,
         onApproveClick = viewModel::onApprove,
         onDeclineClick = viewModel::onDecline,
@@ -109,6 +111,7 @@ fun RepaymentHistoryScreen(
     onRetryPendingClick: () -> Unit = {},
     onDismissPendingRetryClick: () -> Unit = {},
     onMarkPaidClick: (RepaymentItem) -> Unit = {},
+    onEditClick: (RepaymentItem) -> Unit = {},
     onRemindClick: (RepaymentItem) -> Unit = {},
     onApproveClick: (RepaymentItem) -> Unit = {},
     onDeclineClick: (RepaymentItem) -> Unit = {},
@@ -249,11 +252,16 @@ fun RepaymentHistoryScreen(
                                     } else {
                                         "Mark paid"
                                     },
+                                    secondaryLabel = if (item.awaitingApproval) null else "Edit",
+                                    isSecondaryDestructive = false,
                                     isBusy = state.busyItemId == item.id,
                                     enabled = state.busyItemId == null &&
                                         !item.awaitingApproval,
                                     onActionClick = {
                                         onMarkPaidClick(item)
+                                    },
+                                    onSecondaryClick = {
+                                        onEditClick(item)
                                     }
                                 )
                             }
@@ -376,6 +384,7 @@ private fun RepaymentRow(
     tintIndex: Int,
     actionLabel: String,
     secondaryLabel: String? = null,
+    isSecondaryDestructive: Boolean = true,
     isBusy: Boolean,
     enabled: Boolean,
     onActionClick: () -> Unit,
@@ -465,13 +474,18 @@ private fun RepaymentRow(
                     }
                 } else {
                     if (secondaryLabel != null) {
+                        val secondaryColor = if (isSecondaryDestructive) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                         OutlinedButton(
                             onClick = onSecondaryClick,
                             enabled = enabled,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, secondaryColor),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
+                                contentColor = secondaryColor
                             ),
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
