@@ -37,7 +37,44 @@ class RepaymentHistoryViewModel(
         load()
     }
 
+    fun onTabSelected(tab: RepaymentTab) {
+        if (_uiState.value.selectedTab == tab) return
+        _uiState.update { it.copy(selectedTab = tab) }
+        if (tab == RepaymentTab.HISTORY) loadHistory()
+    }
+
+    fun loadHistory() {
+        if (_uiState.value.isHistoryLoading) return
+        _uiState.update {
+            it.copy(isHistoryLoading = true, historyErrorMessage = null)
+        }
+
+        viewModelScope.launch {
+            repository.getRepaymentHistory(householdId)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            isHistoryLoading = false,
+                            history = toHistoryItems(list, householdId, repository.currentUserId)
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isHistoryLoading = false,
+                            // Never keep showing records after access is lost.
+                            history = if (error is RepaymentError.NotMember) emptyList() else it.history,
+                            historyErrorMessage = historyErrorMessage(error)
+                        )
+                    }
+                }
+        }
+    }
+
     fun load() {
+        if (_uiState.value.selectedTab == RepaymentTab.HISTORY) loadHistory()
+
         _uiState.update {
             it.copy(isLoading = true, errorMessage = null)
         }
