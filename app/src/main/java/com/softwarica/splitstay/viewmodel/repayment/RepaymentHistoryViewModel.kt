@@ -210,6 +210,70 @@ class RepaymentHistoryViewModel(
         }
     }
 
+    fun onRecordClick() {
+        val current = _uiState.value
+        if (current.recordForm != null || current.isSubmitting || current.busyItemId != null) return
+        _uiState.update { it.copy(recordForm = RecordRepaymentState()) }
+        loadRecipients()
+    }
+
+    fun loadRecipients() {
+        updateRecordForm { it.copy(isLoadingMembers = true, loadError = null) }
+        viewModelScope.launch {
+            repository.getRepaymentRecipients(householdId)
+                .onSuccess { members ->
+                    updateRecordForm { it.copy(isLoadingMembers = false, recipients = members) }
+                }
+                .onFailure { error ->
+                    updateRecordForm {
+                        it.copy(
+                            isLoadingMembers = false,
+                            loadError = if (error is RepaymentError.NotMember) {
+                                friendlyRepaymentError(error)
+                            } else {
+                                "Couldn't load household members. Please try again."
+                            }
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onRecipientChange(userId: String) =
+        editRecordForm { it.copy(toUserId = userId, recipientError = null) }
+
+    fun onRecordAmountChange(text: String) =
+        editRecordForm { it.copy(amountText = text, amountError = null) }
+
+    fun onRecordTitleChange(text: String) =
+        editRecordForm { it.copy(title = text, titleError = null) }
+
+    fun onRecordDismiss() {
+        if (_uiState.value.isSubmitting) return
+        _uiState.update { it.copy(recordForm = null) }
+    }
+
+    fun onRecordSubmit() {
+        val current = _uiState.value
+        val form = current.recordForm ?: return
+        if (current.isSubmitting || current.busyItemId != null) return
+
+        val (checked, amount) = validateRecordRepayment(form)
+        _uiState.update { it.copy(recordForm = checked) }
+        if (amount == null) return
+
+        submitNewRepayment(checked.toUserId.orEmpty(), amount, checked.title.trim())
+    }
+
+    private fun editRecordForm(change: (RecordRepaymentState) -> RecordRepaymentState) {
+        if (_uiState.value.isSubmitting) return
+        updateRecordForm { change(it).copy(submitError = null) }
+    }
+
+    private fun updateRecordForm(change: (RecordRepaymentState) -> RecordRepaymentState) {
+        _uiState.update { state -> state.copy(recordForm = state.recordForm?.let(change)) }
+    }
+
     fun submitNewRepayment(
         toUserId: String,
         amount: Double,
@@ -271,6 +335,7 @@ class RepaymentHistoryViewModel(
                         it.copy(
                             isSubmitting = false,
                             pendingCreate = null,
+                            recordForm = null,
                             snackbarMessage = "Repayment recorded."
                         )
                     }
@@ -278,6 +343,8 @@ class RepaymentHistoryViewModel(
                 }
                 .onFailure { error ->
                     val friendly = friendlyRepaymentError(error)
+                    // Keep what was typed so it can be corrected or retried.
+                    updateRecordForm { it.copy(submitError = friendly) }
                     _uiState.update { state ->
                         if (error is RepaymentError.Network) {
                             state.copy(
