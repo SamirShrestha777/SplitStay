@@ -18,6 +18,7 @@ import com.softwarica.splitstay.view.household.HouseholdHostActivity
 import com.softwarica.splitstay.view.login.LoginUIActivity
 import com.softwarica.splitstay.view.login.WelcomeUIActivity
 import com.softwarica.splitstay.view.register.RegisterUIActivity
+import com.softwarica.splitstay.view.repayment.EditRepaymentActivity
 import com.softwarica.splitstay.view.verifyemail.VerifyEmailActivity
 import java.time.YearMonth
 
@@ -226,6 +227,15 @@ object AppNavigator {
             }
         )
         finishIfNeeded(context, finishCurrent)
+    }
+
+    fun editRepaymentIntent(
+        context: Context,
+        householdId: String,
+        repaymentId: String
+    ): Intent = Intent(context, EditRepaymentActivity::class.java).apply {
+        putExtra(EditRepaymentActivity.EXTRA_HOUSEHOLD_ID, householdId)
+        putExtra(EditRepaymentActivity.EXTRA_REPAYMENT_ID, repaymentId)
     }
 
     fun budgetFormIntent(

@@ -2,6 +2,7 @@ package com.softwarica.splitstay.repository
 
 import com.softwarica.splitstay.model.AppNotification
 import com.softwarica.splitstay.model.Repayment
+import java.util.UUID
 
 interface RepaymentRepository {
     val currentUserId: String?
@@ -10,7 +11,34 @@ interface RepaymentRepository {
     suspend fun getHouseholdName(householdId: String): Result<String>
     suspend fun getPendingRepayments(householdId: String): Result<List<Repayment>>
 
-    suspend fun markPaid(householdId: String, repaymentId: String): Result<Unit>
+    suspend fun getRepaymentForEdit(
+        householdId: String,
+        repaymentId: String
+    ): Result<Repayment>
+
+    suspend fun editPendingRepayment(
+        householdId: String,
+        repaymentId: String,
+        title: String,
+        amount: Double,
+        expectedVersion: Int,
+        requestId: String = UUID.randomUUID().toString()
+    ): Result<Repayment>
+
+    suspend fun submitRepayment(
+        householdId: String,
+        toUserId: String,
+        amount: Double,
+        title: String,
+        requestId: String
+    ): Result<Repayment>
+
+    suspend fun markPaid(
+        householdId: String,
+        repaymentId: String,
+        requestId: String = UUID.randomUUID().toString()
+    ): Result<Unit>
+
     suspend fun remind(householdId: String, repaymentId: String): Result<Unit>
     suspend fun approvePayment(repaymentId: String): Result<Unit>
     suspend fun declinePayment(repaymentId: String): Result<Unit>

@@ -6,6 +6,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.softwarica.splitstay.model.AppNotification
 import com.softwarica.splitstay.model.NotificationType
 import com.softwarica.splitstay.ui.theme.SplitStayTheme
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentItem
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentUiState
 
 fun sampleRepaymentState(): RepaymentUiState {
     return RepaymentUiState(
