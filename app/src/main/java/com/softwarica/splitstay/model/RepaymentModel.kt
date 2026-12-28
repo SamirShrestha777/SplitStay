@@ -25,7 +25,9 @@ data class Repayment(
     val amount: Double = 0.0,
     val status: RepaymentStatus = RepaymentStatus.PENDING,
     @SerialName("request_id") val requestId: String? = null,
+    val version: Int = 1,
     @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("paid_at") val paidAt: Long? = null,
     @SerialName("last_reminded_at") val lastRemindedAt: Long? = null
 )
@@ -57,6 +59,12 @@ fun mapRepaymentError(e: Exception): RepaymentError {
             }.lowercase()
 
             when {
+                "stale_edit" in msg -> RepaymentError.StaleEdit
+
+                "not_sender" in msg -> RepaymentError.NotSender
+
+                "invalid_title" in msg -> RepaymentError.InvalidTitle
+
                 "duplicate_request" in msg ||
                     ("23505" in msg && "request_id" in msg) -> RepaymentError.DuplicateRequest
 
