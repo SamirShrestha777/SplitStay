@@ -52,30 +52,9 @@ import com.softwarica.splitstay.ui.theme.SplitStaySlateFg
 import com.softwarica.splitstay.ui.theme.SplitStayTeal
 import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentItem
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentUiState
 import java.util.Locale
-
-data class RepaymentItem(
-    val id: String,
-    val name: String,
-    val initials: String,
-    val description: String,
-    val amount: Double,
-    val awaitingApproval: Boolean = false
-)
-
-data class RepaymentUiState(
-    val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-    val snackbarMessage: String? = null,
-    val busyItemId: String? = null,
-    val householdName: String = "",
-    val userInitials: String = "",
-    val hasUnreadNotifications: Boolean = false,
-    val youOwe: List<RepaymentItem> = emptyList(),
-    val youAreOwed: List<RepaymentItem> = emptyList(),
-    val notifications: List<AppNotification> = emptyList(),
-    val showNotifications: Boolean = false
-)
 
 @Composable
 fun RepaymentHistoryRoute(
@@ -106,6 +85,8 @@ fun RepaymentHistoryRoute(
     RepaymentHistoryScreen(
         state = state,
         onRetryClick = viewModel::load,
+        onRetryPendingClick = viewModel::onRetryPendingAction,
+        onDismissPendingRetryClick = viewModel::onDismissPendingRetry,
         onMarkPaidClick = viewModel::onMarkPaid,
         onRemindClick = viewModel::onRemind,
         onApproveClick = viewModel::onApprove,
@@ -125,6 +106,8 @@ private fun formatNpr(amount: Double): String {
 fun RepaymentHistoryScreen(
     state: RepaymentUiState,
     onRetryClick: () -> Unit = {},
+    onRetryPendingClick: () -> Unit = {},
+    onDismissPendingRetryClick: () -> Unit = {},
     onMarkPaidClick: (RepaymentItem) -> Unit = {},
     onRemindClick: (RepaymentItem) -> Unit = {},
     onApproveClick: (RepaymentItem) -> Unit = {},
@@ -152,6 +135,46 @@ fun RepaymentHistoryScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        state.pendingRetry?.let { pending ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = pending.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    OutlinedButton(
+                        onClick = onDismissPendingRetryClick,
+                        enabled = state.busyItemId == null && !state.isSubmitting,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(text = "Dismiss", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onRetryPendingClick,
+                        enabled = state.busyItemId == null && !state.isSubmitting,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(text = "Retry", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
 
         Box(
             modifier = Modifier
