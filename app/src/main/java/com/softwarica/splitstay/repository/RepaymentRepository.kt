@@ -11,6 +11,11 @@ interface RepaymentRepository {
     suspend fun getHouseholdName(householdId: String): Result<String>
     suspend fun getPendingRepayments(householdId: String): Result<List<Repayment>>
 
+    /** Repayments in this household that the signed-in user sent or received, any status. */
+    // Default body keeps existing test fakes for other stories unchanged.
+    suspend fun getRepaymentHistory(householdId: String): Result<List<Repayment>> =
+        Result.failure(RepaymentError.Unknown)
+
     suspend fun getRepaymentForEdit(
         householdId: String,
         repaymentId: String
