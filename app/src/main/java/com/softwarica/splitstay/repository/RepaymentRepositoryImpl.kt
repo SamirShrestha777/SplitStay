@@ -79,6 +79,82 @@ class RepaymentRepositoryImpl(
             .decodeList<Repayment>()
     }
 
+    override suspend fun getRepaymentForEdit(
+        householdId: String,
+        repaymentId: String
+    ): Result<Repayment> {
+        val me = currentUserId ?: return Result.failure(RepaymentError.NotMember)
+        if (householdId.isBlank()) return Result.failure(RepaymentError.NotMember)
+        if (repaymentId.isBlank()) return Result.failure(RepaymentError.NotFound)
+
+        val fetched = safeCall {
+            client.postgrest.from("repayments")
+                .select {
+                    filter {
+                        eq("id", repaymentId)
+                        eq("household_id", householdId)
+                    }
+                }
+                .decodeSingleOrNull<Repayment>()
+        }
+
+        val repayment = fetched.getOrElse { return Result.failure(it) }
+            ?: return Result.failure(RepaymentError.NotFound)
+
+        if (repayment.fromUserId != me) {
+            return Result.failure(RepaymentError.NotSender)
+        }
+        if (repayment.status != RepaymentStatus.PENDING) {
+            return Result.failure(RepaymentError.AlreadyProcessed)
+        }
+        return Result.success(repayment)
+    }
+
+    override suspend fun editPendingRepayment(
+        householdId: String,
+        repaymentId: String,
+        title: String,
+        amount: Double,
+        expectedVersion: Int,
+        requestId: String
+    ): Result<Repayment> {
+        currentUserId ?: return Result.failure(RepaymentError.NotMember)
+        if (householdId.isBlank()) return Result.failure(RepaymentError.NotMember)
+        if (repaymentId.isBlank()) return Result.failure(RepaymentError.NotFound)
+
+        val trimmedTitle = title.trim()
+        if (trimmedTitle.isEmpty() || trimmedTitle.length > 100) {
+            return Result.failure(RepaymentError.InvalidTitle)
+        }
+        if (amount <= 0.0 || amount.isNaN() || amount.isInfinite()) {
+            return Result.failure(RepaymentError.InvalidAmount)
+        }
+        if (expectedVersion < 1) {
+            return Result.failure(RepaymentError.StaleEdit)
+        }
+        if (requestId.isBlank()) {
+            return Result.failure(RepaymentError.Unknown)
+        }
+
+        val roundedAmount = java.math.BigDecimal.valueOf(amount)
+            .setScale(2, java.math.RoundingMode.HALF_UP)
+            .toDouble()
+
+        return safeCall {
+            client.postgrest.rpc(
+                "edit_pending_repayment",
+                buildJsonObject {
+                    put("p_household_id", householdId)
+                    put("p_repayment_id", repaymentId)
+                    put("p_title", trimmedTitle)
+                    put("p_amount", roundedAmount)
+                    put("p_expected_version", expectedVersion)
+                    put("p_request_id", requestId)
+                }
+            ).decodeSingle<Repayment>()
+        }
+    }
+
     override suspend fun submitRepayment(
         householdId: String,
         toUserId: String,
