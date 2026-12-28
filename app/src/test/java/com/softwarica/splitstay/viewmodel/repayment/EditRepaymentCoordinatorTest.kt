@@ -155,7 +155,7 @@ class EditRepaymentCoordinatorTest {
         val loaded = coordinator.load(EditRepaymentUiState())
         assertTrue(loaded.isPermanentError)
         assertNotNull(loaded.loadError)
-        assertTrue(loaded.loadError!!.contains("owe", ignoreCase = true) || loaded.loadError!!.contains("edit"))
+        assertTrue(requireNotNull(loaded.loadError).contains("owe", ignoreCase = true) || loaded.loadError.contains("edit"))
 
         val directSave = coordinator.save(
             EditRepaymentUiState(isLoading = false, title = "Hack", amountText = "10")
@@ -254,7 +254,8 @@ class EditRepaymentCoordinatorTest {
         assertFalse(afterFail.isSaved)
         assertEquals("edit-req-1", afterFail.pendingRequestId)
 
-        var afterRetry = coordinator.save(afterFail) { afterRetry = it }
+        var afterRetry = afterFail
+        afterRetry = coordinator.save(afterRetry) { afterRetry = it }
         assertTrue(afterRetry.isSaved)
         assertNull(afterRetry.pendingRequestId)
         assertEquals(listOf("edit-req-1", "edit-req-1"), repo.editRequestIds)

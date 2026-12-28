@@ -11,6 +11,11 @@ interface RepaymentRepository {
     suspend fun getHouseholdName(householdId: String): Result<String>
     suspend fun getPendingRepayments(householdId: String): Result<List<Repayment>>
 
+    /** Repayments in this household that the signed-in user sent or received, any status. */
+    // Default body keeps existing test fakes for other stories unchanged.
+    suspend fun getRepaymentHistory(householdId: String): Result<List<Repayment>> =
+        Result.failure(RepaymentError.Unknown)
+
     suspend fun getRepaymentForEdit(
         householdId: String,
         repaymentId: String
@@ -42,6 +47,10 @@ interface RepaymentRepository {
     suspend fun remind(householdId: String, repaymentId: String): Result<Unit>
     suspend fun approvePayment(repaymentId: String): Result<Unit>
     suspend fun declinePayment(repaymentId: String): Result<Unit>
+
+    // Default body keeps existing test fakes for other stories unchanged.
+    suspend fun rejectRepayment(repaymentId: String, reason: String): Result<Unit> =
+        Result.failure(RepaymentError.Unknown)
     suspend fun getNotifications(): Result<List<AppNotification>>
     suspend fun markNotificationsRead(): Result<Unit>
 }

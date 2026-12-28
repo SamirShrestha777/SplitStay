@@ -53,6 +53,7 @@ import com.softwarica.splitstay.ui.theme.SplitStayTeal
 import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentItem
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentTab
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentUiState
 import java.util.Locale
 
@@ -92,14 +93,25 @@ fun RepaymentHistoryRoute(
         onEditClick = onEditRepaymentClick,
         onRemindClick = viewModel::onRemind,
         onApproveClick = viewModel::onApprove,
-        onDeclineClick = viewModel::onDecline,
+        onDeclineClick = viewModel::onRejectClick,
         onNotificationsClick = onNotificationsClick,
         onHouseholdSettingsClick = onHouseholdSettingsClick,
-        onProfileClick = onProfileClick
+        onProfileClick = onProfileClick,
+        onTabSelected = viewModel::onTabSelected,
+        onHistoryRefresh = viewModel::loadHistory
     )
+
+    state.rejectDialog?.let { dialog ->
+        RejectRepaymentDialog(
+            state = dialog,
+            onReasonChange = viewModel::onRejectReasonChange,
+            onConfirm = viewModel::onRejectConfirm,
+            onDismiss = viewModel::onRejectDismiss
+        )
+    }
 }
 
-private fun formatNpr(amount: Double): String {
+internal fun formatNpr(amount: Double): String {
     val pattern = if (amount % 1.0 == 0.0) "%,.0f" else "%,.2f"
     return "NPR " + String.format(Locale.US, pattern, amount)
 }
@@ -117,7 +129,9 @@ fun RepaymentHistoryScreen(
     onDeclineClick: (RepaymentItem) -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onHouseholdSettingsClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {}
+    onProfileClick: () -> Unit = {},
+    onTabSelected: (RepaymentTab) -> Unit = {},
+    onHistoryRefresh: () -> Unit = {}
 ) {
     val hasData = state.youOwe.isNotEmpty() ||
         state.youAreOwed.isNotEmpty()
@@ -138,6 +152,11 @@ fun RepaymentHistoryScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        RepaymentTabSwitch(
+            selected = state.selectedTab,
+            onSelected = onTabSelected
+        )
 
         state.pendingRetry?.let { pending ->
             Column(
@@ -185,6 +204,13 @@ fun RepaymentHistoryScreen(
                 .fillMaxWidth()
         ) {
             when {
+                state.selectedTab == RepaymentTab.HISTORY -> {
+                    PaymentHistoryContent(
+                        state = state,
+                        onRefreshClick = onHistoryRefresh
+                    )
+                }
+
                 state.isLoading && !hasData -> {
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.primary,
@@ -289,7 +315,7 @@ fun RepaymentHistoryScreen(
                                         "Remind"
                                     },
                                     secondaryLabel = if (item.awaitingApproval) {
-                                        "Decline"
+                                        "Reject"
                                     } else {
                                         null
                                     },
@@ -438,7 +464,7 @@ private fun RepaymentRow(
                         text = item.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = if (item.isRejected) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -461,7 +487,13 @@ private fun RepaymentRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isBusy) {
+                if (item.isRejected) {
+                    Text(
+                        text = "Rejected",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (isBusy) {
                     Box(
                         modifier = Modifier.height(48.dp),
                         contentAlignment = Alignment.Center
