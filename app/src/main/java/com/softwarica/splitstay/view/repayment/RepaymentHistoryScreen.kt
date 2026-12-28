@@ -92,11 +92,20 @@ fun RepaymentHistoryRoute(
         onEditClick = onEditRepaymentClick,
         onRemindClick = viewModel::onRemind,
         onApproveClick = viewModel::onApprove,
-        onDeclineClick = viewModel::onDecline,
+        onDeclineClick = viewModel::onRejectClick,
         onNotificationsClick = onNotificationsClick,
         onHouseholdSettingsClick = onHouseholdSettingsClick,
         onProfileClick = onProfileClick
     )
+
+    state.rejectDialog?.let { dialog ->
+        RejectRepaymentDialog(
+            state = dialog,
+            onReasonChange = viewModel::onRejectReasonChange,
+            onConfirm = viewModel::onRejectConfirm,
+            onDismiss = viewModel::onRejectDismiss
+        )
+    }
 }
 
 private fun formatNpr(amount: Double): String {
@@ -289,7 +298,7 @@ fun RepaymentHistoryScreen(
                                         "Remind"
                                     },
                                     secondaryLabel = if (item.awaitingApproval) {
-                                        "Decline"
+                                        "Reject"
                                     } else {
                                         null
                                     },
@@ -438,7 +447,7 @@ private fun RepaymentRow(
                         text = item.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = if (item.isRejected) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -461,7 +470,13 @@ private fun RepaymentRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isBusy) {
+                if (item.isRejected) {
+                    Text(
+                        text = "Rejected",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (isBusy) {
                     Box(
                         modifier = Modifier.height(48.dp),
                         contentAlignment = Alignment.Center
