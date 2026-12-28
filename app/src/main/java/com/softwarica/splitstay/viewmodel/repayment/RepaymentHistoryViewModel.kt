@@ -5,19 +5,20 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.softwarica.splitstay.model.Repayment
 import com.softwarica.splitstay.model.RepaymentStatus
+import com.softwarica.splitstay.repository.RepaymentError
 import com.softwarica.splitstay.repository.RepaymentRepository
 import com.softwarica.splitstay.repository.RepaymentRepositoryImpl
-import com.softwarica.splitstay.view.repayment.RepaymentItem
-import com.softwarica.splitstay.view.repayment.RepaymentUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class RepaymentHistoryViewModel(
     private val householdId: String,
-    private val repository: RepaymentRepository
+    private val repository: RepaymentRepository,
+    private val requestIdGenerator: () -> String = { UUID.randomUUID().toString() }
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -78,7 +79,7 @@ class RepaymentHistoryViewModel(
                             },
                             snackbarMessage = notificationsResult
                                 .exceptionOrNull()
-                                ?.message
+                                ?.let { err -> friendlyRepaymentError(err) }
                         )
                     }
                 }
@@ -92,11 +93,10 @@ class RepaymentHistoryViewModel(
                             hasUnreadNotifications = notifications.any {
                                 !it.isRead
                             },
-                            errorMessage = error.message
-                                ?: "Couldn't load repayments.",
+                            errorMessage = friendlyRepaymentError(error),
                             snackbarMessage = notificationsResult
                                 .exceptionOrNull()
-                                ?.message
+                                ?.let { err -> friendlyRepaymentError(err) }
                         )
                     }
                 }
@@ -104,37 +104,165 @@ class RepaymentHistoryViewModel(
     }
 
     fun onMarkPaid(item: RepaymentItem) {
-        if (_uiState.value.busyItemId != null || item.awaitingApproval) return
+        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting || item.awaitingApproval) {
+            return
+        }
 
+        val existingRetry = _uiState.value.pendingRetry
+        val requestId = if (existingRetry != null && existingRetry.item.id == item.id) {
+            existingRetry.requestId
+        } else {
+            requestIdGenerator()
+        }
+
+        executeMarkPaid(item, requestId)
+    }
+
+    fun onRetryPendingAction() {
+        val pending = _uiState.value.pendingRetry ?: return
+        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
+        executeMarkPaid(pending.item, pending.requestId)
+    }
+
+    fun onDismissPendingRetry() {
+        _uiState.update { it.copy(pendingRetry = null) }
+    }
+
+    private fun executeMarkPaid(item: RepaymentItem, requestId: String) {
         _uiState.update {
             it.copy(busyItemId = item.id)
         }
 
         viewModelScope.launch {
-            repository.markPaid(householdId, item.id)
+            repository.markPaid(householdId, item.id, requestId)
                 .onSuccess {
                     _uiState.update {
                         it.copy(
                             busyItemId = null,
+                            pendingRetry = null,
                             snackbarMessage = "Approval request sent to ${item.name}"
                         )
                     }
                     load()
                 }
                 .onFailure { error ->
+                    val friendly = friendlyRepaymentError(error)
+                    _uiState.update { state ->
+                        if (error is RepaymentError.Network) {
+                            state.copy(
+                                busyItemId = null,
+                                pendingRetry = PendingRepaymentRetry(
+                                    item = item,
+                                    requestId = requestId,
+                                    message = friendly
+                                )
+                            )
+                        } else {
+                            state.copy(
+                                busyItemId = null,
+                                pendingRetry = null,
+                                snackbarMessage = friendly
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    fun submitNewRepayment(
+        toUserId: String,
+        amount: Double,
+        title: String
+    ) {
+        val current = _uiState.value
+        if (current.isSubmitting || current.busyItemId != null) return
+
+        val pending = current.pendingCreate
+        val requestId = if (
+            pending != null &&
+            pending.toUserId == toUserId &&
+            pending.amount == amount &&
+            pending.title == title
+        ) {
+            pending.requestId
+        } else {
+            requestIdGenerator()
+        }
+
+        executeCreateRepayment(toUserId, amount, title, requestId)
+    }
+
+    fun retryNewRepayment() {
+        val pending = _uiState.value.pendingCreate ?: return
+        if (_uiState.value.isSubmitting || _uiState.value.busyItemId != null) return
+        executeCreateRepayment(pending.toUserId, pending.amount, pending.title, pending.requestId)
+    }
+
+    private fun executeCreateRepayment(
+        toUserId: String,
+        amount: Double,
+        title: String,
+        requestId: String
+    ) {
+        _uiState.update {
+            it.copy(
+                isSubmitting = true,
+                pendingCreate = PendingCreateRepayment(
+                    toUserId = toUserId,
+                    amount = amount,
+                    title = title,
+                    requestId = requestId,
+                    errorMessage = null
+                )
+            )
+        }
+
+        viewModelScope.launch {
+            repository.submitRepayment(
+                householdId = householdId,
+                toUserId = toUserId,
+                amount = amount,
+                title = title,
+                requestId = requestId
+            )
+                .onSuccess {
                     _uiState.update {
                         it.copy(
-                            busyItemId = null,
-                            snackbarMessage = error.message
-                                ?: "Couldn't send approval request."
+                            isSubmitting = false,
+                            pendingCreate = null,
+                            snackbarMessage = "Repayment recorded."
                         )
+                    }
+                    load()
+                }
+                .onFailure { error ->
+                    val friendly = friendlyRepaymentError(error)
+                    _uiState.update { state ->
+                        if (error is RepaymentError.Network) {
+                            state.copy(
+                                isSubmitting = false,
+                                pendingCreate = PendingCreateRepayment(
+                                    toUserId = toUserId,
+                                    amount = amount,
+                                    title = title,
+                                    requestId = requestId,
+                                    errorMessage = friendly
+                                )
+                            )
+                        } else {
+                            state.copy(
+                                isSubmitting = false,
+                                pendingCreate = null,
+                                snackbarMessage = friendly
+                            )
+                        }
                     }
                 }
         }
     }
 
     fun onRemind(item: RepaymentItem) {
-        if (_uiState.value.busyItemId != null) return
+        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
 
         _uiState.update {
             it.copy(busyItemId = item.id)
@@ -155,8 +283,7 @@ class RepaymentHistoryViewModel(
                     _uiState.update {
                         it.copy(
                             busyItemId = null,
-                            snackbarMessage = error.message
-                                ?: "Couldn't send reminder."
+                            snackbarMessage = friendlyRepaymentError(error)
                         )
                     }
                 }
@@ -164,7 +291,7 @@ class RepaymentHistoryViewModel(
     }
 
     fun onApprove(item: RepaymentItem) {
-        if (_uiState.value.busyItemId != null) return
+        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
 
         _uiState.update {
             it.copy(busyItemId = item.id)
@@ -185,8 +312,7 @@ class RepaymentHistoryViewModel(
                     _uiState.update {
                         it.copy(
                             busyItemId = null,
-                            snackbarMessage = error.message
-                                ?: "Couldn't approve payment."
+                            snackbarMessage = friendlyRepaymentError(error)
                         )
                     }
                 }
@@ -194,7 +320,7 @@ class RepaymentHistoryViewModel(
     }
 
     fun onDecline(item: RepaymentItem) {
-        if (_uiState.value.busyItemId != null) return
+        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
 
         _uiState.update {
             it.copy(busyItemId = item.id)
@@ -215,8 +341,7 @@ class RepaymentHistoryViewModel(
                     _uiState.update {
                         it.copy(
                             busyItemId = null,
-                            snackbarMessage = error.message
-                                ?: "Couldn't decline payment."
+                            snackbarMessage = friendlyRepaymentError(error)
                         )
                     }
                 }
@@ -246,8 +371,7 @@ class RepaymentHistoryViewModel(
                 _uiState.update {
                     it.copy(
                         showNotifications = true,
-                        snackbarMessage = error.message
-                            ?: "Couldn't load notifications."
+                        snackbarMessage = friendlyRepaymentError(error)
                     )
                 }
             }
@@ -274,8 +398,7 @@ class RepaymentHistoryViewModel(
                 .onFailure { error ->
                     _uiState.update {
                         it.copy(
-                            snackbarMessage = error.message
-                                ?: "Couldn't update notifications."
+                            snackbarMessage = friendlyRepaymentError(error)
                         )
                     }
                 }
@@ -325,11 +448,12 @@ class RepaymentHistoryViewModel(
 
     class Factory(
         private val householdId: String,
-        private val repository: RepaymentRepository = RepaymentRepositoryImpl()
+        private val repository: RepaymentRepository = RepaymentRepositoryImpl(),
+        private val requestIdGenerator: () -> String = { UUID.randomUUID().toString() }
     ) : ViewModelProvider.Factory {
 
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            RepaymentHistoryViewModel(householdId, repository) as T
+            RepaymentHistoryViewModel(householdId, repository, requestIdGenerator) as T
     }
 }
