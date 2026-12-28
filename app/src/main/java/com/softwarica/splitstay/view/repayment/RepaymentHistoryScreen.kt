@@ -310,7 +310,7 @@ fun RepaymentHistoryScreen(
                                     tintIndex = state.youAreOwed.indexOf(item) +
                                         state.youOwe.size,
                                     actionLabel = if (item.awaitingApproval) {
-                                        "Approve"
+                                        "Confirm received"
                                     } else {
                                         "Remind"
                                     },
