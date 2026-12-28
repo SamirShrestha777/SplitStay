@@ -1,5 +1,6 @@
 package com.softwarica.splitstay.repository
 
+import com.softwarica.splitstay.model.OUTSTANDING_REPAYMENT_STATUSES
 import com.softwarica.splitstay.model.AppNotification
 import com.softwarica.splitstay.model.Repayment
 import com.softwarica.splitstay.model.RepaymentStatus
@@ -66,13 +67,7 @@ class RepaymentRepositoryImpl(
             .select {
                 filter {
                     eq("household_id", householdId)
-                    isIn(
-                        "status",
-                        listOf(
-                            RepaymentStatus.PENDING.name,
-                            RepaymentStatus.AWAITING_APPROVAL.name
-                        )
-                    )
+                    isIn("status", OUTSTANDING_REPAYMENT_STATUSES.map { it.name })
                 }
                 order("created_at", Order.DESCENDING)
             }
@@ -209,6 +204,27 @@ class RepaymentRepositoryImpl(
     override suspend fun declinePayment(
         repaymentId: String
     ): Result<Unit> = rpcById("decline_repayment_payment", repaymentId)
+
+    override suspend fun rejectRepayment(
+        repaymentId: String,
+        reason: String
+    ): Result<Unit> {
+        currentUserId ?: return Result.failure(RepaymentError.NotMember)
+        if (repaymentId.isBlank()) return Result.failure(RepaymentError.NotFound)
+        if (reason.isBlank()) return Result.failure(RepaymentError.InvalidReason)
+
+        return safeCall {
+            client.postgrest.rpc(
+                "reject_repayment",
+                buildJsonObject {
+                    put("p_repayment_id", repaymentId)
+                    put("p_reason", reason.trim())
+                }
+            )
+
+            Unit
+        }
+    }
 
     private suspend fun rpcById(
         function: String,
