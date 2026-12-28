@@ -53,6 +53,7 @@ import com.softwarica.splitstay.ui.theme.SplitStayTeal
 import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentItem
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentTab
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentUiState
 import java.util.Locale
 
@@ -95,7 +96,9 @@ fun RepaymentHistoryRoute(
         onDeclineClick = viewModel::onRejectClick,
         onNotificationsClick = onNotificationsClick,
         onHouseholdSettingsClick = onHouseholdSettingsClick,
-        onProfileClick = onProfileClick
+        onProfileClick = onProfileClick,
+        onTabSelected = viewModel::onTabSelected,
+        onHistoryRefresh = viewModel::loadHistory
     )
 
     state.rejectDialog?.let { dialog ->
@@ -108,7 +111,7 @@ fun RepaymentHistoryRoute(
     }
 }
 
-private fun formatNpr(amount: Double): String {
+internal fun formatNpr(amount: Double): String {
     val pattern = if (amount % 1.0 == 0.0) "%,.0f" else "%,.2f"
     return "NPR " + String.format(Locale.US, pattern, amount)
 }
@@ -126,7 +129,9 @@ fun RepaymentHistoryScreen(
     onDeclineClick: (RepaymentItem) -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onHouseholdSettingsClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {}
+    onProfileClick: () -> Unit = {},
+    onTabSelected: (RepaymentTab) -> Unit = {},
+    onHistoryRefresh: () -> Unit = {}
 ) {
     val hasData = state.youOwe.isNotEmpty() ||
         state.youAreOwed.isNotEmpty()
@@ -147,6 +152,11 @@ fun RepaymentHistoryScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        RepaymentTabSwitch(
+            selected = state.selectedTab,
+            onSelected = onTabSelected
+        )
 
         state.pendingRetry?.let { pending ->
             Column(
@@ -194,6 +204,13 @@ fun RepaymentHistoryScreen(
                 .fillMaxWidth()
         ) {
             when {
+                state.selectedTab == RepaymentTab.HISTORY -> {
+                    PaymentHistoryContent(
+                        state = state,
+                        onRefreshClick = onHistoryRefresh
+                    )
+                }
+
                 state.isLoading && !hasData -> {
                     CircularProgressIndicator(
                         color = MaterialTheme.colorScheme.primary,
