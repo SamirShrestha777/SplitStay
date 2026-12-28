@@ -1,6 +1,7 @@
 package com.softwarica.splitstay.viewmodel.repayment
 
 import com.softwarica.splitstay.model.AppNotification
+import com.softwarica.splitstay.model.RepaymentStatus
 import com.softwarica.splitstay.repository.RepaymentError
 
 data class RepaymentItem(
@@ -28,6 +29,20 @@ data class PendingCreateRepayment(
     val errorMessage: String? = null
 )
 
+enum class RepaymentTab { OPEN, HISTORY }
+
+data class RepaymentHistoryItem(
+    val id: String,
+    val title: String,
+    val senderName: String,
+    val recipientName: String,
+    val amount: Double,
+    val dateLabel: String,
+    val status: RepaymentStatus,
+    val sentByMe: Boolean,
+    val rejectionReason: String? = null
+)
+
 data class RepaymentUiState(
     val isLoading: Boolean = false,
     val isSubmitting: Boolean = false,
@@ -43,7 +58,11 @@ data class RepaymentUiState(
     val youAreOwed: List<RepaymentItem> = emptyList(),
     val notifications: List<AppNotification> = emptyList(),
     val showNotifications: Boolean = false,
-    val rejectDialog: RejectDialogState? = null
+    val rejectDialog: RejectDialogState? = null,
+    val selectedTab: RepaymentTab = RepaymentTab.OPEN,
+    val history: List<RepaymentHistoryItem> = emptyList(),
+    val isHistoryLoading: Boolean = false,
+    val historyErrorMessage: String? = null
 )
 
 fun friendlyRepaymentError(error: Throwable?): String = when (error) {
