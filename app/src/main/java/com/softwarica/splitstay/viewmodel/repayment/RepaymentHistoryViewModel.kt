@@ -29,6 +29,8 @@ class RepaymentHistoryViewModel(
 
     private val rejectCoordinator = RejectRepaymentCoordinator(repository)
 
+    private val confirmCoordinator = ConfirmRepaymentCoordinator(repository)
+
     init {
         load()
     }
@@ -331,32 +333,27 @@ class RepaymentHistoryViewModel(
     }
 
     fun onApprove(item: RepaymentItem) {
-        if (item.isRejected) return
-        if (_uiState.value.busyItemId != null || _uiState.value.isSubmitting) return
+        if (!confirmCoordinator.canConfirm(item, _uiState.value)) return
 
         _uiState.update {
             it.copy(busyItemId = item.id)
         }
 
         viewModelScope.launch {
-            repository.approvePayment(item.id)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            busyItemId = null,
-                            snackbarMessage = "Payment approved."
-                        )
-                    }
-                    load()
+            when (val outcome = confirmCoordinator.submit(item)) {
+                ConfirmOutcome.Success -> _uiState.update {
+                    it.copy(
+                        busyItemId = null,
+                        // Drop it at once so it cannot be confirmed again while reloading.
+                        youAreOwed = it.youAreOwed.filterNot { owed -> owed.id == item.id },
+                        snackbarMessage = "Payment confirmed."
+                    )
                 }
-                .onFailure { error ->
-                    _uiState.update {
-                        it.copy(
-                            busyItemId = null,
-                            snackbarMessage = friendlyRepaymentError(error)
-                        )
-                    }
+                is ConfirmOutcome.Failure -> _uiState.update {
+                    it.copy(busyItemId = null, snackbarMessage = outcome.message)
                 }
+            }
+            load()
         }
     }
 
