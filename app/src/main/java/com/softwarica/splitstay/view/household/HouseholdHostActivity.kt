@@ -239,6 +239,17 @@ private fun HouseholdHostRoute(
         }
     }
 
+    val editRepaymentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            refreshRepaymentsIfNeeded(force = true)
+            if (currentTab == MainNavTab.OVERVIEW || currentOverviewLoaded) {
+                refreshOverviewIfNeeded(force = true)
+            }
+        }
+    }
+
     val deleteExpenseLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -419,6 +430,15 @@ private fun HouseholdHostRoute(
                             onNotificationsClick = { showNotifications = !showNotifications },
                             onHouseholdSettingsClick = {
                                 AppNavigator.toHouseholdDetails(context, currentHouseholdId)
+                            },
+                            onEditRepaymentClick = { item ->
+                                editRepaymentLauncher.launch(
+                                    AppNavigator.editRepaymentIntent(
+                                        context,
+                                        currentHouseholdId,
+                                        item.id
+                                    )
+                                )
                             }
                         )
                     }

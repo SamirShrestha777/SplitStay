@@ -52,30 +52,9 @@ import com.softwarica.splitstay.ui.theme.SplitStaySlateFg
 import com.softwarica.splitstay.ui.theme.SplitStayTeal
 import com.softwarica.splitstay.view.components.SplitStayHeader
 import com.softwarica.splitstay.viewmodel.repayment.RepaymentHistoryViewModel
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentItem
+import com.softwarica.splitstay.viewmodel.repayment.RepaymentUiState
 import java.util.Locale
-
-data class RepaymentItem(
-    val id: String,
-    val name: String,
-    val initials: String,
-    val description: String,
-    val amount: Double,
-    val awaitingApproval: Boolean = false
-)
-
-data class RepaymentUiState(
-    val isLoading: Boolean = false,
-    val errorMessage: String? = null,
-    val snackbarMessage: String? = null,
-    val busyItemId: String? = null,
-    val householdName: String = "",
-    val userInitials: String = "",
-    val hasUnreadNotifications: Boolean = false,
-    val youOwe: List<RepaymentItem> = emptyList(),
-    val youAreOwed: List<RepaymentItem> = emptyList(),
-    val notifications: List<AppNotification> = emptyList(),
-    val showNotifications: Boolean = false
-)
 
 @Composable
 fun RepaymentHistoryRoute(
@@ -86,7 +65,8 @@ fun RepaymentHistoryRoute(
     ),
     onNotificationsClick: () -> Unit = {},
     onHouseholdSettingsClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {}
+    onProfileClick: () -> Unit = {},
+    onEditRepaymentClick: (RepaymentItem) -> Unit = {}
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
@@ -106,7 +86,10 @@ fun RepaymentHistoryRoute(
     RepaymentHistoryScreen(
         state = state,
         onRetryClick = viewModel::load,
+        onRetryPendingClick = viewModel::onRetryPendingAction,
+        onDismissPendingRetryClick = viewModel::onDismissPendingRetry,
         onMarkPaidClick = viewModel::onMarkPaid,
+        onEditClick = onEditRepaymentClick,
         onRemindClick = viewModel::onRemind,
         onApproveClick = viewModel::onApprove,
         onDeclineClick = viewModel::onDecline,
@@ -125,7 +108,10 @@ private fun formatNpr(amount: Double): String {
 fun RepaymentHistoryScreen(
     state: RepaymentUiState,
     onRetryClick: () -> Unit = {},
+    onRetryPendingClick: () -> Unit = {},
+    onDismissPendingRetryClick: () -> Unit = {},
     onMarkPaidClick: (RepaymentItem) -> Unit = {},
+    onEditClick: (RepaymentItem) -> Unit = {},
     onRemindClick: (RepaymentItem) -> Unit = {},
     onApproveClick: (RepaymentItem) -> Unit = {},
     onDeclineClick: (RepaymentItem) -> Unit = {},
@@ -152,6 +138,46 @@ fun RepaymentHistoryScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        state.pendingRetry?.let { pending ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = pending.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    OutlinedButton(
+                        onClick = onDismissPendingRetryClick,
+                        enabled = state.busyItemId == null && !state.isSubmitting,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(text = "Dismiss", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onRetryPendingClick,
+                        enabled = state.busyItemId == null && !state.isSubmitting,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(text = "Retry", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -226,11 +252,16 @@ fun RepaymentHistoryScreen(
                                     } else {
                                         "Mark paid"
                                     },
+                                    secondaryLabel = if (item.awaitingApproval) null else "Edit",
+                                    isSecondaryDestructive = false,
                                     isBusy = state.busyItemId == item.id,
                                     enabled = state.busyItemId == null &&
                                         !item.awaitingApproval,
                                     onActionClick = {
                                         onMarkPaidClick(item)
+                                    },
+                                    onSecondaryClick = {
+                                        onEditClick(item)
                                     }
                                 )
                             }
@@ -353,6 +384,7 @@ private fun RepaymentRow(
     tintIndex: Int,
     actionLabel: String,
     secondaryLabel: String? = null,
+    isSecondaryDestructive: Boolean = true,
     isBusy: Boolean,
     enabled: Boolean,
     onActionClick: () -> Unit,
@@ -442,13 +474,18 @@ private fun RepaymentRow(
                     }
                 } else {
                     if (secondaryLabel != null) {
+                        val secondaryColor = if (isSecondaryDestructive) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                         OutlinedButton(
                             onClick = onSecondaryClick,
                             enabled = enabled,
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, secondaryColor),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
+                                contentColor = secondaryColor
                             ),
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)

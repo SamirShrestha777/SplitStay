@@ -116,6 +116,14 @@
             android:theme="@style/Theme.SplitStay"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Edit Repayment -->
+        <activity
+            android:name=".view.repayment.EditRepaymentActivity"
+            android:exported="false"
+            android:label="Edit Repayment"
+            android:theme="@style/Theme.SplitStay"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Main Activity (App Launcher & Session Router) -->
         <activity
             android:name=".MainActivity"
